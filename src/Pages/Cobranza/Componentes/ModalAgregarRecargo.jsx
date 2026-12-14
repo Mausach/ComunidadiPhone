@@ -73,7 +73,8 @@ export const ModalAgregarRecargo = ({
         montoRecargo: monto,
         motivo: formData.motivo,
         porcentajeAplicado: porcentajeNuevoRecargo,
-        usuario: { nombre: usuario?.user?.nombre + ' ' + usuario?.user?.apellido || 'Sistema' }
+        usuario: { nombre: usuario?.nombre + ' ' + usuario?.apellido || 'Sistema' }
+        
       });
 
       showAlert(result.message || 'Recargo agregado exitosamente', 'success');
@@ -120,7 +121,7 @@ export const ModalAgregarRecargo = ({
       await editarRecargoCuota(venta._id, cuota.numeroCuota, recargoOriginal._id, {
         monto: montoFinal,
         motivo: editForm.motivo,
-        usuario: { nombre: usuario?.user?.nombre + ' ' + usuario?.user?.apellido || 'Sistema' }
+        usuario: { nombre: usuario?.nombre + ' ' + usuario?.apellido || 'Sistema' }
       });
 
       showAlert(`Recargo ${editForm.accion === 'sumar' ? 'aumentado' : 'reducido'} correctamente`, 'success');
@@ -148,7 +149,7 @@ export const ModalAgregarRecargo = ({
         cuota.numeroCuota, 
         recargoOriginal._id, 
         motivoEliminacion,
-        usuario?.user?.nombre + ' ' + usuario?.user?.apellido || 'Sistema'
+        usuario?.nombre + ' ' + usuario?.apellido || 'Sistema'
       );
 
       showAlert('Recargo eliminado correctamente', 'success');

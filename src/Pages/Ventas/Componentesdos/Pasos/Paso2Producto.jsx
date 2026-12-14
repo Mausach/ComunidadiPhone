@@ -13,6 +13,15 @@ const ESTADOS = [
     { value: 'malo', label: 'Malo' }
 ];
 
+// 👇 NUEVO: tipos de bloqueo (mismos que en EquiposUnificados)
+const TIPOS_BLOQUEO = [
+    { value: 'icloud', label: 'iCloud', icon: 'apple' },
+    { value: 'mdm', label: 'MDM', icon: 'shield-lock' },
+    { value: 'google', label: 'Google / FRP', icon: 'google' },
+    { value: 'samsung', label: 'Samsung', icon: 'phone' },
+    { value: 'otro', label: 'Otro', icon: 'three-dots' }
+];
+
 export const Paso2Producto = ({ formData, setFormData, isLoading }) => {
     const [equipos, setEquipos] = useState([]);
     const [cargando, setCargando] = useState(false);
@@ -42,12 +51,64 @@ export const Paso2Producto = ({ formData, setFormData, isLoading }) => {
         setFormData(prev => ({ ...prev, equipoCanje: { ...prev.equipoCanje, [name]: value } }));
     };
 
+    // 👇 NUEVOS handlers de bloqueo del canje
+    const handleToggleTieneSistema = (checked) => {
+        setFormData(prev => {
+            if (!checked) {
+                return {
+                    ...prev,
+                    equipoCanje: {
+                        ...prev.equipoCanje,
+                        bloqueo: { tieneSistema: false, estaBloqueado: false, tipo: '' }
+                    }
+                };
+            }
+            return {
+                ...prev,
+                equipoCanje: {
+                    ...prev.equipoCanje,
+                    bloqueo: { ...prev.equipoCanje.bloqueo, tieneSistema: true }
+                }
+            };
+        });
+    };
+
+    const handleToggleEstaBloqueado = (checked) => {
+        setFormData(prev => {
+            if (checked) {
+                return {
+                    ...prev,
+                    equipoCanje: {
+                        ...prev.equipoCanje,
+                        bloqueo: { ...prev.equipoCanje.bloqueo, tieneSistema: true, estaBloqueado: true }
+                    }
+                };
+            }
+            return {
+                ...prev,
+                equipoCanje: {
+                    ...prev.equipoCanje,
+                    bloqueo: { ...prev.equipoCanje.bloqueo, estaBloqueado: false }
+                }
+            };
+        });
+    };
+
+    const handleTipoBloqueo = (value) => {
+        setFormData(prev => ({
+            ...prev,
+            equipoCanje: {
+                ...prev.equipoCanje,
+                bloqueo: { ...prev.equipoCanje.bloqueo, tipo: value }
+            }
+        }));
+    };
+
     const seleccionarEquipo = (eq) => {
         setEquipoSel(eq);
         setMostrar(false);
         setFormData(prev => ({
             ...prev,
-            // 👇 Guardamos el equipo seleccionado con su _id y origen
             equipoSeleccionado: { _id: eq._id, origen: eq.origen },
             producto: {
                 nombre: eq.nombre || '', modelo: eq.modelo || '',
@@ -62,7 +123,7 @@ export const Paso2Producto = ({ formData, setFormData, isLoading }) => {
         setEquipoSel(null);
         setFormData(prev => ({
             ...prev,
-            equipoSeleccionado: null, // 👈 Limpiamos el equipo seleccionado
+            equipoSeleccionado: null,
             producto: { nombre: '', modelo: '', bateria: '', color: '', imei: '', estado: 'sellado', valor: 0 }
         }));
     };
@@ -241,6 +302,96 @@ export const Paso2Producto = ({ formData, setFormData, isLoading }) => {
                             </Form.Group>
                         </Col>
                     </Row>
+
+                    {/* 👇 NUEVO: Sistema de bloqueo del equipo a canjear */}
+                    <div className="rounded-3 p-3 mt-3" style={{
+                        backgroundColor: formData.equipoCanje.bloqueo?.estaBloqueado ? COLORS.rojoSuave : COLORS.cardBg,
+                        border: `1px solid ${formData.equipoCanje.bloqueo?.estaBloqueado ? COLORS.rojo : COLORS.bordes}`,
+                        transition: 'all 0.3s'
+                    }}>
+                        <h6 className="fw-bold mb-3" style={{
+                            fontSize: '0.8rem',
+                            color: formData.equipoCanje.bloqueo?.estaBloqueado ? COLORS.rojo : COLORS.textoSecundario
+                        }}>
+                            <i className="bi bi-shield-lock me-2"></i>Sistema de Bloqueo del Canje
+                            {formData.equipoCanje.bloqueo?.estaBloqueado && (
+                                <Badge className="ms-2" style={{ backgroundColor: COLORS.rojo, color: '#fff', fontSize: '0.65rem' }}>
+                                    <i className="bi bi-lock-fill me-1"></i>BLOQUEADO
+                                </Badge>
+                            )}
+                        </h6>
+                        <Row className="g-3">
+                            <Col md={6}>
+                                <Form.Check
+                                    type="switch"
+                                    id="canje-tiene-sistema"
+                                    label={<span className="small fw-semibold" style={{ color: COLORS.textoPrincipal }}>¿Tiene sistema de bloqueo?</span>}
+                                    checked={formData.equipoCanje.bloqueo?.tieneSistema || false}
+                                    onChange={(e) => handleToggleTieneSistema(e.target.checked)}
+                                    disabled={isLoading}
+                                />
+                                <small style={{ color: COLORS.textoSecundario, fontSize: '0.7rem' }} className="d-block mt-1">
+                                    iCloud, MDM, Google, Samsung, etc.
+                                </small>
+                            </Col>
+                            <Col md={6}>
+                                <Form.Check
+                                    type="switch"
+                                    id="canje-esta-bloqueado"
+                                    label={<span className="small fw-semibold" style={{ color: COLORS.textoPrincipal }}>¿Está bloqueado ahora?</span>}
+                                    checked={formData.equipoCanje.bloqueo?.estaBloqueado || false}
+                                    onChange={(e) => handleToggleEstaBloqueado(e.target.checked)}
+                                    disabled={isLoading}
+                                />
+                                <small style={{ color: COLORS.textoSecundario, fontSize: '0.7rem' }} className="d-block mt-1">
+                                    Al activarlo se fuerza "tiene sistema"
+                                </small>
+                            </Col>
+
+                            {formData.equipoCanje.bloqueo?.tieneSistema && (
+                                <Col md={12}>
+                                    <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Tipo de bloqueo</Form.Label>
+                                    <div className="d-flex flex-wrap gap-2">
+                                        {TIPOS_BLOQUEO.map(t => {
+                                            const active = formData.equipoCanje.bloqueo?.tipo === t.value;
+                                            return (
+                                                <Button
+                                                    key={t.value}
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() => handleTipoBloqueo(t.value)}
+                                                    disabled={isLoading}
+                                                    className="rounded-3"
+                                                    style={{
+                                                        fontSize: '0.75rem',
+                                                        backgroundColor: active ? COLORS.rojo : COLORS.cardBg,
+                                                        borderColor: active ? COLORS.rojo : COLORS.bordes,
+                                                        color: active ? '#fff' : COLORS.textoSecundario,
+                                                        fontWeight: 600
+                                                    }}
+                                                >
+                                                    <i className={`bi bi-${t.icon} me-1`}></i>{t.label}
+                                                </Button>
+                                            );
+                                        })}
+                                    </div>
+                                </Col>
+                            )}
+                        </Row>
+
+                        {formData.equipoCanje.bloqueo?.estaBloqueado && (
+                            <div className="mt-3 p-2 rounded-3 d-flex align-items-center gap-2"
+                                style={{
+                                    backgroundColor: COLORS.cardBg,
+                                    border: `1px solid ${COLORS.rojo}`,
+                                    fontSize: '0.75rem',
+                                    color: COLORS.rojo
+                                }}>
+                                <i className="bi bi-exclamation-triangle-fill"></i>
+                                <span>Este equipo de canje quedará <strong>bloqueado</strong> al registrar la venta.</span>
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
         </div>

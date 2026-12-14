@@ -90,7 +90,11 @@ export const editarEquipo = async (id, data) => {
     return resp.data;
   } catch (error) {
     console.error('Error al editar equipo:', error);
+     console.log('🔴 STATUS:', error.response?.status);
+    console.log('🔴 DATA COMPLETA:', error.response?.data);   // 👈 ACÁ VAS A VER EL MENSAJE
+    console.log('🔴 PAYLOAD ENVIADO:', data);                 // 👈 Y ACÁ EL PAYLOAD
     throw new Error(error.response?.data?.message || 'Error al editar el equipo');
+    
   }
 };
 

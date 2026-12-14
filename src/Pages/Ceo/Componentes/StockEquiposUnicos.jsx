@@ -7,21 +7,21 @@ import { listarEquipos, crearEquipoStock, crearEquipoCanje, editarEquipo, elimin
 const localidades = ['santiago capital', 'la banda', 'añatuya', 'monte quemado'];
 const estadosEquipo = ['sellado', 'semi nuevo', 'reacondicionado', 'exhibicion', 'bueno', 'regular', 'malo'];
 
-// ==========================================
-// ACCESORIOS PREDEFINIDOS (sugerencias)
-// ==========================================
-const accesoriosSugeridos = [
-    'Cargador',
-    'Cable USB-C',
-    'Cable Lightning',
-    'Auriculares',
-    'Caja original',
-    'Manual',
-    'Funda',
-    'Protector de pantalla',
-    'Adaptador de corriente',
-    'SIM card'
+const tiposBloqueo = [
+    { value: 'icloud', label: 'iCloud', icon: 'bi-apple' },
+    { value: 'mdm', label: 'MDM', icon: 'bi-shield-lock' },
+    { value: 'google', label: 'Google / FRP', icon: 'bi-google' },
+    { value: 'samsung', label: 'Samsung', icon: 'bi-phone' },
+    { value: 'otro', label: 'Otro', icon: 'bi-three-dots' }
 ];
+
+const accesoriosSugeridos = [
+    'Cargador', 'Cable USB-C', 'Cable Lightning', 'Auriculares',
+    'Caja original', 'Manual', 'Funda', 'Protector de pantalla',
+    'Adaptador de corriente', 'SIM card'
+];
+
+const bloqueoInicial = () => ({ tieneSistema: false, estaBloqueado: false, tipo: '' });
 
 export const EquiposUnificados = () => {
     const [equipos, setEquipos] = useState([]);
@@ -32,12 +32,8 @@ export const EquiposUnificados = () => {
     const alertRef = useRef(null);
 
     const [totales, setTotales] = useState({
-        totalCostoStock: 0,
-        totalVentaStock: 0,
-        totalTasadoCanje: 0,
-        totalVentaGeneral: 0,
-        totalStockCantidad: 0,
-        totalCanjeCantidad: 0
+        totalCostoStock: 0, totalVentaStock: 0, totalTasadoCanje: 0,
+        totalVentaGeneral: 0, totalStockCantidad: 0, totalCanjeCantidad: 0
     });
 
     const [pagina, setPagina] = useState(1);
@@ -50,33 +46,24 @@ export const EquiposUnificados = () => {
     const [filtroEstado, setFiltroEstado] = useState('todos');
     const [filtroDisponible, setFiltroDisponible] = useState('todas');
     const [filtroLocalidad, setFiltroLocalidad] = useState('todas');
+    const [filtroBloqueo, setFiltroBloqueo] = useState('todos');
 
     const [showModal, setShowModal] = useState(false);
     const [equipoEditar, setEquipoEditar] = useState(null);
     const [tipoEquipo, setTipoEquipo] = useState('stock');
 
-    // 👇 FORM DATA con los 3 campos nuevos
+    // 👇 formData con flag esVendido
     const [formData, setFormData] = useState({
-        nombre: '',
-        modelo: '',
-        capacidad: '',
-        imei: '',
-        color: '',
-        bateria: '',
-        serie: '',          // 👈 NUEVO
-        ios: '',            // 👈 NUEVO
-        accesorios: [],     // 👈 NUEVO (array)
-        localidad: '',
-        estado: 'sellado',
-        precioCompra: 0,
-        precioVenta: 0,
-        valorTasado: 0,
+        nombre: '', modelo: '', capacidad: '', imei: '', color: '', bateria: '',
+        serie: '', ios: '', accesorios: [], localidad: '', estado: 'sellado',
+        precioCompra: 0, precioVenta: 0, valorTasado: 0,
         proveedor: { nombre: '', telefono: '', email: '', factura: '' },
-        ventaOrigen: '',
-        disponible: true
+        ventaOrigen: '', disponible: true,
+        bloqueo: bloqueoInicial(),
+        esVendido: false   // 👈 FLAG CLAVE
     });
     const [saving, setSaving] = useState(false);
-    const [nuevoAccesorio, setNuevoAccesorio] = useState(''); // 👈 Para agregar accesorios
+    const [nuevoAccesorio, setNuevoAccesorio] = useState('');
 
     const [showDelete, setShowDelete] = useState(false);
     const [equipoEliminar, setEquipoEliminar] = useState(null);
@@ -92,33 +79,28 @@ export const EquiposUnificados = () => {
     useEffect(() => { cargarDatos(1); }, []);
 
     // ==========================================
-    // CARGA DE DATOS
+    // CARGA
     // ==========================================
     const cargarDatos = async (paginaSolicitada = 1) => {
         setIsLoading(true);
         setError('');
         try {
             const data = await listarEquipos({
-                pagina: paginaSolicitada,
-                limite: 50,
+                pagina: paginaSolicitada, limite: 50,
                 ...(busqueda.trim() && { nombre: busqueda.trim() }),
                 ...(filtroOrigen !== 'todos' && { origen: filtroOrigen }),
                 ...(filtroEstado !== 'todos' && { estado: filtroEstado }),
                 ...(filtroDisponible !== 'todas' && { disponible: filtroDisponible }),
                 ...(filtroLocalidad !== 'todas' && { localidad: filtroLocalidad })
             });
-
             const equiposData = data?.data?.equipos || [];
             setEquipos(Array.isArray(equiposData) ? equiposData : []);
-
             const pag = data?.data?.paginacion || {};
             setHayMas(pag.hayMas || false);
             setRestantes(pag.restantes || 0);
             setTotalEquipos(pag.total || 0);
             setPagina(paginaSolicitada);
-
-            const totals = data?.data?.totales || {};
-            setTotales(totals);
+            setTotales(data?.data?.totales || {});
         } catch (err) {
             setError(err.message || 'Error al cargar los equipos');
             setEquipos([]);
@@ -129,29 +111,22 @@ export const EquiposUnificados = () => {
 
     const handleCargarMas = async () => {
         setCargandoMas(true);
-        setError('');
         try {
-            const siguientePagina = pagina + 1;
             const data = await listarEquipos({
-                pagina: siguientePagina,
-                limite: 50,
+                pagina: pagina + 1, limite: 50,
                 ...(busqueda.trim() && { nombre: busqueda.trim() }),
                 ...(filtroOrigen !== 'todos' && { origen: filtroOrigen }),
                 ...(filtroEstado !== 'todos' && { estado: filtroEstado }),
                 ...(filtroDisponible !== 'todas' && { disponible: filtroDisponible }),
                 ...(filtroLocalidad !== 'todas' && { localidad: filtroLocalidad })
             });
-
-            const nuevosEquipos = data?.data?.equipos || [];
-            setEquipos(prev => [...prev, ...(Array.isArray(nuevosEquipos) ? nuevosEquipos : [])]);
-
+            const nuevos = data?.data?.equipos || [];
+            setEquipos(prev => [...prev, ...(Array.isArray(nuevos) ? nuevos : [])]);
             const pag = data?.data?.paginacion || {};
             setHayMas(pag.hayMas || false);
             setRestantes(pag.restantes || 0);
-            setPagina(siguientePagina);
-
-            const totals = data?.data?.totales || {};
-            setTotales(totals);
+            setPagina(pagina + 1);
+            setTotales(data?.data?.totales || {});
         } catch (err) {
             setError(err.message || 'Error al cargar más equipos');
         } finally {
@@ -162,20 +137,15 @@ export const EquiposUnificados = () => {
     const handleBuscar = () => cargarDatos(1);
 
     const handleLimpiar = () => {
-        setBusqueda('');
-        setFiltroOrigen('todos');
-        setFiltroEstado('todos');
-        setFiltroDisponible('todas');
-        setFiltroLocalidad('todas');
+        setBusqueda(''); setFiltroOrigen('todos'); setFiltroEstado('todos');
+        setFiltroDisponible('todas'); setFiltroLocalidad('todas'); setFiltroBloqueo('todos');
         cargarDatos(1);
     };
 
     const showAlert = (message, variant = 'danger') => {
         setAlert({ show: true, message, variant });
         setTimeout(() => {
-            if (alertRef.current) {
-                alertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            if (alertRef.current) alertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 100);
         setTimeout(() => setAlert({ show: false, message: '', variant: 'danger' }), 5000);
     };
@@ -184,32 +154,41 @@ export const EquiposUnificados = () => {
     // CREAR / EDITAR
     // ==========================================
     const handleCrear = (tipo = 'stock') => {
-        setEquipoEditar(null);
-        setTipoEquipo(tipo);
+        setEquipoEditar(null); setTipoEquipo(tipo);
         setFormData({
-            nombre: '',
-            modelo: '',
-            capacidad: '',
-            imei: '',
-            color: '',
-            bateria: '',
-            serie: '',
-            ios: '',
-            accesorios: [],
-            localidad: '',
+            nombre: '', modelo: '', capacidad: '', imei: '', color: '', bateria: '',
+            serie: '', ios: '', accesorios: [], localidad: '',
             estado: tipo === 'stock' ? 'sellado' : 'bueno',
-            precioCompra: 0,
-            precioVenta: 0,
-            valorTasado: 0,
+            precioCompra: 0, precioVenta: 0, valorTasado: 0,
             proveedor: { nombre: '', telefono: '', email: '', factura: '' },
-            ventaOrigen: '',
-            disponible: true
+            ventaOrigen: '', disponible: true,
+            bloqueo: bloqueoInicial(),
+            esVendido: false
         });
         setNuevoAccesorio('');
         setShowModal(true);
     };
 
+    // 👇 CLAVE: calcular esVendido de forma tolerante
     const handleEditar = (equipo) => {
+        // Debug para confirmar qué trae el listado
+        console.log('🔍 Equipo a editar:', {
+            _id: equipo._id,
+            nombre: equipo.nombre,
+            disponible: equipo.disponible,
+            ventaAsociada: equipo.ventaAsociada,
+            fechaVenta: equipo.fechaVenta
+        });
+
+        // 👇 tolerante: cualquiera de las 3 condiciones
+        const esVendido = !!(
+            equipo.ventaAsociada ||
+            equipo.fechaVenta ||
+            equipo.disponible === false
+        );
+
+        console.log('🔍 ¿esVendido?', esVendido);
+
         setEquipoEditar(equipo);
         setTipoEquipo(equipo.origen);
         setFormData({
@@ -219,9 +198,9 @@ export const EquiposUnificados = () => {
             imei: equipo.imei || '',
             color: equipo.color || '',
             bateria: equipo.bateria || '',
-            serie: equipo.serie || '',              // 👈 NUEVO
-            ios: equipo.ios || '',                  // 👈 NUEVO
-            accesorios: equipo.accesorios || [],    // 👈 NUEVO
+            serie: equipo.serie || '',
+            ios: equipo.ios || '',
+            accesorios: equipo.accesorios || [],
             localidad: equipo.localidad || '',
             estado: equipo.estado || (equipo.origen === 'stock' ? 'sellado' : 'bueno'),
             precioCompra: equipo.precioCompra || 0,
@@ -234,7 +213,13 @@ export const EquiposUnificados = () => {
                 factura: equipo.proveedor?.factura || ''
             },
             ventaOrigen: equipo.ventaOrigen?._id || '',
-            disponible: equipo.disponible !== undefined ? equipo.disponible : true
+            disponible: equipo.disponible !== undefined ? equipo.disponible : true,
+            bloqueo: {
+                tieneSistema: equipo.bloqueo?.tieneSistema || false,
+                estaBloqueado: equipo.bloqueo?.estaBloqueado || false,
+                tipo: equipo.bloqueo?.tipo || ''
+            },
+            esVendido   // 👈 flag guardado
         });
         setNuevoAccesorio('');
         setShowModal(true);
@@ -253,77 +238,113 @@ export const EquiposUnificados = () => {
     };
 
     // ==========================================
+    // BLOQUEO
+    // ==========================================
+    const handleToggleTieneSistema = (checked) => {
+        setFormData(prev => {
+            if (!checked) return { ...prev, bloqueo: { tieneSistema: false, estaBloqueado: false, tipo: '' } };
+            return { ...prev, bloqueo: { ...prev.bloqueo, tieneSistema: true } };
+        });
+    };
+
+    const handleToggleEstaBloqueado = (checked) => {
+        setFormData(prev => {
+            if (checked) return { ...prev, bloqueo: { ...prev.bloqueo, tieneSistema: true, estaBloqueado: true } };
+            return { ...prev, bloqueo: { ...prev.bloqueo, estaBloqueado: false } };
+        });
+    };
+
+    const handleTipoBloqueo = (value) => {
+        setFormData(prev => ({ ...prev, bloqueo: { ...prev.bloqueo, tipo: value } }));
+    };
+
+    // ==========================================
     // ACCESORIOS
     // ==========================================
     const handleAgregarAccesorio = () => {
         const acc = nuevoAccesorio.trim();
         if (!acc) return;
-        if (formData.accesorios.includes(acc)) {
-            showAlert('Ese accesorio ya está en la lista', 'warning');
-            return;
-        }
-        setFormData(prev => ({
-            ...prev,
-            accesorios: [...prev.accesorios, acc]
-        }));
+        if (formData.accesorios.includes(acc)) return showAlert('Ese accesorio ya está en la lista', 'warning');
+        setFormData(prev => ({ ...prev, accesorios: [...prev.accesorios, acc] }));
         setNuevoAccesorio('');
     };
-
     const handleAgregarAccesorioSugerido = (acc) => {
         if (formData.accesorios.includes(acc)) return;
-        setFormData(prev => ({
-            ...prev,
-            accesorios: [...prev.accesorios, acc]
-        }));
+        setFormData(prev => ({ ...prev, accesorios: [...prev.accesorios, acc] }));
     };
-
     const handleEliminarAccesorio = (index) => {
-        setFormData(prev => ({
-            ...prev,
-            accesorios: prev.accesorios.filter((_, i) => i !== index)
-        }));
+        setFormData(prev => ({ ...prev, accesorios: prev.accesorios.filter((_, i) => i !== index) }));
     };
 
     // ==========================================
-    // GUARDAR
+    // 👇 GUARDAR: PAYLOAD CONDICIONAL
     // ==========================================
-    const handleGuardar = async (e) => {
-        e.preventDefault();
+   const handleGuardar = async (e) => {
+    e.preventDefault();
 
-        if (!formData.nombre.trim()) {
-            showAlert('El nombre del equipo es obligatorio', 'warning');
-            return;
-        }
+    // 👇 FIX: recalcular desde equipoEditar (más confiable)
+    const esVendido = 
+        Boolean(equipoEditar?.ventaAsociada) ||
+        Boolean(equipoEditar?.fechaVenta) ||
+        String(equipoEditar?.disponible) === 'false' ||
+        formData.esVendido === true;
 
+    console.log('🔍 esVendido (recalculado):', esVendido);
+    console.log('🔍 equipoEditar:', equipoEditar);
+
+    // Validaciones SOLO si no vendido
+    if (!esVendido) {
+        if (!formData.nombre.trim()) return showAlert('El nombre del equipo es obligatorio', 'warning');
         if (tipoEquipo === 'stock' && (!formData.precioVenta || formData.precioVenta <= 0)) {
-            showAlert('El precio de venta es obligatorio para stock', 'warning');
-            return;
+            return showAlert('El precio de venta es obligatorio para stock', 'warning');
         }
-
         if (tipoEquipo === 'canje' && (!formData.valorTasado || formData.valorTasado <= 0)) {
-            showAlert('El valor tasado es obligatorio para canje', 'warning');
-            return;
+            return showAlert('El valor tasado es obligatorio para canje', 'warning');
         }
+        if (formData.imei.trim() && !/^\d{15}$/.test(formData.imei.trim())) {
+            return showAlert('El IMEI debe tener exactamente 15 dígitos numéricos', 'warning');
+        }
+    }
 
-        setSaving(true);
-        try {
-            const payload = {
+    if (formData.bloqueo.estaBloqueado && !formData.bloqueo.tieneSistema) {
+        return showAlert('No podés bloquear un equipo sin sistema de bloqueo', 'warning');
+    }
+    if (formData.bloqueo.tieneSistema && !formData.bloqueo.tipo) {
+        return showAlert('Seleccioná un tipo de bloqueo', 'warning');
+    }
+
+    setSaving(true);
+    try {
+        // 👇 BASE: solo estado y bloqueo
+        const payload = {
+            estado: formData.estado,
+            bloqueo: {
+                tieneSistema: formData.bloqueo.tieneSistema,
+                estaBloqueado: formData.bloqueo.estaBloqueado,
+                tipo: formData.bloqueo.tipo || null
+            }
+        };
+
+        // 👇 CAMPOS COMPLETOS SOLO SI NO VENDIDO
+        if (!esVendido) {
+            Object.assign(payload, {
                 nombre: formData.nombre.trim(),
                 modelo: formData.modelo.trim(),
                 capacidad: formData.capacidad.trim(),
                 imei: formData.imei.trim(),
                 color: formData.color.trim(),
                 bateria: formData.bateria.trim(),
-                serie: formData.serie.trim(),              // 👈 NUEVO
-                ios: formData.ios.trim(),                  // 👈 NUEVO
-                accesorios: formData.accesorios || [],     // 👈 NUEVO
-                localidad: formData.localidad,
-                estado: formData.estado
-            };
+                serie: formData.serie.trim(),
+                ios: formData.ios.trim(),
+                accesorios: formData.accesorios || [],
+                localidad: formData.localidad
+            });
 
             if (tipoEquipo === 'stock') {
-                payload.precioCompra = parseFloat(formData.precioCompra) || 0;
-                payload.precioVenta = parseFloat(formData.precioVenta);
+                const pc = parseFloat(formData.precioCompra);
+                const pv = parseFloat(formData.precioVenta);
+                payload.precioCompra = isNaN(pc) ? 0 : pc;
+                payload.precioVenta = isNaN(pv) ? 0 : pv;
                 payload.proveedor = {
                     nombre: formData.proveedor.nombre.trim(),
                     telefono: formData.proveedor.telefono.trim(),
@@ -331,35 +352,34 @@ export const EquiposUnificados = () => {
                     factura: formData.proveedor.factura.trim()
                 };
             } else {
-                payload.valorTasado = parseFloat(formData.valorTasado);
-                if (formData.ventaOrigen) {
-                    payload.ventaOrigen = formData.ventaOrigen;
-                }
+                payload.valorTasado = parseFloat(formData.valorTasado) || 0;
+                if (formData.ventaOrigen) payload.ventaOrigen = formData.ventaOrigen;
             }
 
-            if (equipoEditar) {
-                payload.disponible = formData.disponible;
-                await editarEquipo(equipoEditar._id, payload);
-                setShowModal(false);
-                showAlert('Equipo actualizado correctamente', 'success');
-                cargarDatos(1);
-            } else {
-                if (tipoEquipo === 'stock') {
-                    await crearEquipoStock(payload);
-                    showAlert('Equipo agregado al stock correctamente', 'success');
-                } else {
-                    await crearEquipoCanje(payload);
-                    showAlert('Equipo de canje agregado correctamente', 'success');
-                }
-                setShowModal(false);
-                cargarDatos(1);
-            }
-        } catch (err) {
-            showAlert(err.message || 'Error al guardar el equipo', 'danger');
-        } finally {
-            setSaving(false);
+            payload.disponible = formData.disponible;
         }
-    };
+
+        console.log('📤 PAYLOAD FINAL:', payload);
+        console.log('📤 esVendido:', esVendido);
+
+        if (equipoEditar) {
+            await editarEquipo(equipoEditar._id, payload);
+            setShowModal(false);
+            showAlert('Equipo actualizado correctamente', 'success');
+            cargarDatos(1);
+        } else {
+            if (tipoEquipo === 'stock') await crearEquipoStock(payload);
+            else await crearEquipoCanje(payload);
+            setShowModal(false);
+            showAlert('Equipo agregado correctamente', 'success');
+            cargarDatos(1);
+        }
+    } catch (err) {
+        showAlert(err.message || 'Error al guardar el equipo', 'danger');
+    } finally {
+        setSaving(false);
+    }
+};
 
     // ==========================================
     // ELIMINAR
@@ -382,7 +402,7 @@ export const EquiposUnificados = () => {
     };
 
     // ==========================================
-    // DETALLES Y NOTAS
+    // DETALLE / NOTAS
     // ==========================================
     const handleVerDetalle = (equipo, tipo) => {
         setEquipoContexto(equipo);
@@ -403,7 +423,7 @@ export const EquiposUnificados = () => {
     };
 
     // ==========================================
-    // HELPERS DE FORMATO
+    // HELPERS
     // ==========================================
     const formatoMoneda = (v) => !v && v !== 0 ? '$0' : new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(v);
     const formatoFecha = (f) => !f ? '-' : new Date(f).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -417,38 +437,40 @@ export const EquiposUnificados = () => {
 
     const badgeEstado = (estado) => {
         const config = {
-            'sellado': 'primary',
-            'semi nuevo': 'info',
-            'reacondicionado': 'warning',
-            'exhibicion': 'secondary',
-            'bueno': 'success',
-            'regular': 'warning',
-            'malo': 'danger'
+            'sellado': 'primary', 'semi nuevo': 'info', 'reacondicionado': 'warning',
+            'exhibicion': 'secondary', 'bueno': 'success', 'regular': 'warning', 'malo': 'danger'
         };
         return <Badge bg={config[estado] || 'secondary'} className="text-capitalize">{estado}</Badge>;
     };
 
+    const badgeBloqueo = (bloqueo) => {
+        if (!bloqueo?.tieneSistema) {
+            return <Badge bg="light" text="dark" className="border"><i className="bi bi-dash-circle me-1"></i>Sin sistema</Badge>;
+        }
+        if (bloqueo.estaBloqueado) {
+            const label = tiposBloqueo.find(t => t.value === bloqueo.tipo)?.label || bloqueo.tipo || 'Bloqueado';
+            return <Badge bg="danger"><i className="bi bi-lock-fill me-1"></i>{label}</Badge>;
+        }
+        return <Badge bg="success"><i className="bi bi-unlock-fill me-1"></i>Desbloqueado</Badge>;
+    };
+
     const badgeConducta = (conducta) => {
-        const config = {
-            'al dia': 'success',
-            'cancelado': 'secondary',
-            'refinanciado': 'info',
-            'atrasado': 'warning',
-            'cobro judicial': 'danger',
-            'caducado': 'dark'
-        };
+        const config = { 'al dia': 'success', 'cancelado': 'secondary', 'refinanciado': 'info', 'atrasado': 'warning', 'cobro judicial': 'danger', 'caducado': 'dark' };
         return <Badge bg={config[conducta] || 'secondary'}>{conducta || 'N/A'}</Badge>;
     };
 
     const badgeTipoNota = (tipo) => {
-        const config = {
-            'general': 'secondary',
-            'importante': 'danger',
-            'mantenimiento': 'warning',
-            'reparacion': 'info'
-        };
+        const config = { 'general': 'secondary', 'importante': 'danger', 'mantenimiento': 'warning', 'reparacion': 'info' };
         return <Badge bg={config[tipo] || 'secondary'}>{tipo || 'general'}</Badge>;
     };
+
+    const equiposFiltrados = equipos.filter(eq => {
+        if (filtroBloqueo === 'todos') return true;
+        if (filtroBloqueo === 'bloqueados') return eq.bloqueo?.estaBloqueado;
+        if (filtroBloqueo === 'desbloqueados') return eq.bloqueo?.tieneSistema && !eq.bloqueo?.estaBloqueado;
+        if (filtroBloqueo === 'sin-sistema') return !eq.bloqueo?.tieneSistema;
+        return true;
+    });
 
     if (isLoading) return (
         <div className="text-center py-5">
@@ -479,90 +501,49 @@ export const EquiposUnificados = () => {
             </div>
 
             {alert.show && (
-                <Alert
-                    ref={alertRef}
-                    variant={alert.variant}
-                    className="shadow-sm border-0 mb-3"
-                    style={{
-                        borderRadius: '8px',
-                        animation: 'fadeIn 0.3s ease',
-                        position: 'sticky',
-                        top: '10px',
-                        zIndex: 999
-                    }}
+                <Alert ref={alertRef} variant={alert.variant} dismissible
                     onClose={() => setAlert({ show: false, message: '', variant: 'danger' })}
-                    dismissible
-                >
+                    className="shadow-sm border-0 mb-3"
+                    style={{ borderRadius: '8px', position: 'sticky', top: '10px', zIndex: 999 }}>
                     <i className={`bi bi-${alert.variant === 'success' ? 'check-circle' : alert.variant === 'warning' ? 'exclamation-triangle' : 'x-circle'} me-2`}></i>
                     {alert.message}
                 </Alert>
             )}
 
-            {/* Totales del Reporte */}
+            {/* KPIs */}
             <Row className="g-3 mb-4">
                 <Col xl={3} lg={6} md={6}>
                     <Card className="shadow-sm border-0 h-100" style={{ borderRadius: '12px', borderLeft: '4px solid #3483FA' }}>
                         <Card.Body>
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <small className="text-muted d-block mb-1">Costo Total Stock</small>
-                                    <h4 className="fw-bold mb-0" style={{ color: '#1a1a1a' }}>{formatoMoneda(totales.totalCostoStock)}</h4>
-                                </div>
-                                <div className="rounded-circle p-2" style={{ backgroundColor: '#e3f2fd' }}>
-                                    <i className="bi bi-cash-stack" style={{ color: '#3483FA', fontSize: '1.2rem' }}></i>
-                                </div>
-                            </div>
+                            <small className="text-muted d-block mb-1">Costo Total Stock</small>
+                            <h4 className="fw-bold mb-0">{formatoMoneda(totales.totalCostoStock)}</h4>
                             <small className="text-muted">{totales.totalStockCantidad || 0} equipos stock</small>
                         </Card.Body>
                     </Card>
                 </Col>
-
                 <Col xl={3} lg={6} md={6}>
                     <Card className="shadow-sm border-0 h-100" style={{ borderRadius: '12px', borderLeft: '4px solid #198754' }}>
                         <Card.Body>
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <small className="text-muted d-block mb-1">Venta Total Stock</small>
-                                    <h4 className="fw-bold mb-0" style={{ color: '#198754' }}>{formatoMoneda(totales.totalVentaStock)}</h4>
-                                </div>
-                                <div className="rounded-circle p-2" style={{ backgroundColor: '#d4edda' }}>
-                                    <i className="bi bi-graph-up-arrow" style={{ color: '#198754', fontSize: '1.2rem' }}></i>
-                                </div>
-                            </div>
+                            <small className="text-muted d-block mb-1">Venta Total Stock</small>
+                            <h4 className="fw-bold mb-0" style={{ color: '#198754' }}>{formatoMoneda(totales.totalVentaStock)}</h4>
                             <small className="text-muted">Precio de venta equipos stock</small>
                         </Card.Body>
                     </Card>
                 </Col>
-
                 <Col xl={3} lg={6} md={6}>
                     <Card className="shadow-sm border-0 h-100" style={{ borderRadius: '12px', borderLeft: '4px solid #ffc107' }}>
                         <Card.Body>
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <small className="text-muted d-block mb-1">Total Tasado Canje</small>
-                                    <h4 className="fw-bold mb-0" style={{ color: '#1a1a1a' }}>{formatoMoneda(totales.totalTasadoCanje)}</h4>
-                                </div>
-                                <div className="rounded-circle p-2" style={{ backgroundColor: '#fff3cd' }}>
-                                    <i className="bi bi-arrow-repeat" style={{ color: '#ffc107', fontSize: '1.2rem' }}></i>
-                                </div>
-                            </div>
+                            <small className="text-muted d-block mb-1">Total Tasado Canje</small>
+                            <h4 className="fw-bold mb-0">{formatoMoneda(totales.totalTasadoCanje)}</h4>
                             <small className="text-muted">{totales.totalCanjeCantidad || 0} equipos canje</small>
                         </Card.Body>
                     </Card>
                 </Col>
-
                 <Col xl={3} lg={6} md={6}>
                     <Card className="shadow-sm border-0 h-100" style={{ borderRadius: '12px', borderLeft: '4px solid #6f42c1' }}>
                         <Card.Body>
-                            <div className="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <small className="text-muted d-block mb-1">Venta General</small>
-                                    <h4 className="fw-bold mb-0" style={{ color: '#6f42c1' }}>{formatoMoneda(totales.totalVentaGeneral)}</h4>
-                                </div>
-                                <div className="rounded-circle p-2" style={{ backgroundColor: '#f3e8ff' }}>
-                                    <i className="bi bi-wallet2" style={{ color: '#6f42c1', fontSize: '1.2rem' }}></i>
-                                </div>
-                            </div>
+                            <small className="text-muted d-block mb-1">Venta General</small>
+                            <h4 className="fw-bold mb-0" style={{ color: '#6f42c1' }}>{formatoMoneda(totales.totalVentaGeneral)}</h4>
                             <small className="text-muted">Stock + Canje</small>
                         </Card.Body>
                     </Card>
@@ -578,15 +559,11 @@ export const EquiposUnificados = () => {
                                 <InputGroup.Text style={{ backgroundColor: '#f8f9fa', border: '1px solid #e5e5e5' }}>
                                     <i className="bi bi-search" style={{ color: '#999' }}></i>
                                 </InputGroup.Text>
-                                <Form.Control
-                                    placeholder="Buscar por nombre, modelo, IMEI..."
-                                    value={busqueda}
-                                    onChange={(e) => setBusqueda(e.target.value)}
-                                    style={{ border: '1px solid #e5e5e5', fontSize: '0.9rem', padding: '10px 12px' }}
-                                />
+                                <Form.Control placeholder="Buscar por nombre, modelo, IMEI..."
+                                    value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
+                                    style={{ border: '1px solid #e5e5e5', fontSize: '0.9rem', padding: '10px 12px' }} />
                             </InputGroup>
                         </Col>
-
                         <Col lg={2} md={6}>
                             <Form.Select value={filtroOrigen} onChange={(e) => setFiltroOrigen(e.target.value)}
                                 style={{ border: '1px solid #e5e5e5', borderRadius: '6px', fontSize: '0.9rem', padding: '10px 12px' }}>
@@ -595,7 +572,6 @@ export const EquiposUnificados = () => {
                                 <option value="canje">Canje</option>
                             </Form.Select>
                         </Col>
-
                         <Col lg={2} md={6}>
                             <Form.Select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}
                                 style={{ border: '1px solid #e5e5e5', borderRadius: '6px', fontSize: '0.9rem', padding: '10px 12px' }}>
@@ -603,7 +579,6 @@ export const EquiposUnificados = () => {
                                 {estadosEquipo.map(e => <option key={e} value={e}>{e.charAt(0).toUpperCase() + e.slice(1)}</option>)}
                             </Form.Select>
                         </Col>
-
                         <Col lg={2} md={6}>
                             <Form.Select value={filtroDisponible} onChange={(e) => setFiltroDisponible(e.target.value)}
                                 style={{ border: '1px solid #e5e5e5', borderRadius: '6px', fontSize: '0.9rem', padding: '10px 12px' }}>
@@ -612,9 +587,24 @@ export const EquiposUnificados = () => {
                                 <option value="false">Vendidos</option>
                             </Form.Select>
                         </Col>
-
+                        <Col lg={2} md={6}>
+                            <Form.Select value={filtroLocalidad} onChange={(e) => setFiltroLocalidad(e.target.value)}
+                                style={{ border: '1px solid #e5e5e5', borderRadius: '6px', fontSize: '0.9rem', padding: '10px 12px' }}>
+                                <option value="todas">Todas las localidades</option>
+                                {localidades.map(loc => <option key={loc} value={loc}>{loc.charAt(0).toUpperCase() + loc.slice(1)}</option>)}
+                            </Form.Select>
+                        </Col>
+                        <Col lg={2} md={6}>
+                            <Form.Select value={filtroBloqueo} onChange={(e) => setFiltroBloqueo(e.target.value)}
+                                style={{ border: '1px solid #e5e5e5', borderRadius: '6px', fontSize: '0.9rem', padding: '10px 12px' }}>
+                                <option value="todos">Todo bloqueo</option>
+                                <option value="bloqueados">🔒 Bloqueados</option>
+                                <option value="desbloqueados">🔓 Con sistema, desbloqueado</option>
+                                <option value="sin-sistema">Sin sistema</option>
+                            </Form.Select>
+                        </Col>
                         <Col lg={3} md={12} className="d-flex justify-content-end align-items-center gap-2 flex-wrap">
-                            <small style={{ color: '#999' }}>{equipos.length} equipos</small>
+                            <small style={{ color: '#999' }}>{equiposFiltrados.length} equipos</small>
                             <Button onClick={handleBuscar} className="rounded-3" variant="outline-primary" size="sm">
                                 <i className="bi bi-search me-1"></i>Buscar
                             </Button>
@@ -635,7 +625,7 @@ export const EquiposUnificados = () => {
             </Card>
 
             {/* Tabla */}
-            {equipos.length === 0 ? (
+            {equiposFiltrados.length === 0 ? (
                 <div className="text-center py-5">
                     <i className="bi bi-inbox" style={{ fontSize: '3rem', color: '#ccc' }}></i>
                     <p className="text-muted mt-3">No hay equipos con los filtros aplicados</p>
@@ -652,6 +642,7 @@ export const EquiposUnificados = () => {
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Capacidad</th>
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>IMEI / Serie</th>
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Estado</th>
+                                        <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Bloqueo</th>
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Valor</th>
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Referencias</th>
                                         <th style={{ color: '#666', fontSize: '0.8rem', fontWeight: '600' }}>Disponible</th>
@@ -660,13 +651,8 @@ export const EquiposUnificados = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {equipos.map(eq => (
-                                        <tr key={eq._id}
-                                            style={{
-                                                borderBottom: '1px solid #f5f5f5',
-                                                opacity: eq.disponible ? 1 : 0.6
-                                            }}
-                                        >
+                                    {equiposFiltrados.map(eq => (
+                                        <tr key={eq._id} style={{ borderBottom: '1px solid #f5f5f5', opacity: eq.disponible ? 1 : 0.6 }}>
                                             <td>{badgeOrigen(eq.origen)}</td>
                                             <td>
                                                 <div style={{ fontWeight: '500', color: '#333' }}>{eq.nombre}</div>
@@ -677,16 +663,13 @@ export const EquiposUnificados = () => {
                                                     </small>
                                                 )}
                                             </td>
-                                            <td>
-                                                <Badge bg="light" text="dark" className="border">{eq.capacidad || '-'}</Badge>
-                                            </td>
+                                            <td><Badge bg="light" text="dark" className="border">{eq.capacidad || '-'}</Badge></td>
                                             <td style={{ color: '#666', fontSize: '0.85rem' }}>
                                                 <div><small className="text-muted">IMEI:</small> {eq.imei || '-'}</div>
-                                                {eq.serie && (
-                                                    <div><small className="text-muted">Serie:</small> {eq.serie}</div>
-                                                )}
+                                                {eq.serie && <div><small className="text-muted">Serie:</small> {eq.serie}</div>}
                                             </td>
                                             <td>{badgeEstado(eq.estado)}</td>
+                                            <td>{badgeBloqueo(eq.bloqueo)}</td>
                                             <td style={{ color: '#666' }}>
                                                 {eq.origen === 'stock' ? (
                                                     <>
@@ -700,43 +683,25 @@ export const EquiposUnificados = () => {
                                             <td>
                                                 <div className="d-flex flex-column gap-1">
                                                     {eq.ventaOrigen && (
-                                                        <Button
-                                                            variant="outline-info"
-                                                            size="sm"
-                                                            className="rounded-3 text-start w-100"
+                                                        <Button variant="outline-info" size="sm" className="rounded-3 text-start w-100"
                                                             onClick={() => handleVerDetalle(eq, 'ventaOrigen')}
-                                                            title="Ver de quién vino este equipo"
-                                                            style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                                                        >
+                                                            style={{ fontSize: '0.75rem', padding: '4px 8px' }}>
                                                             <i className="bi bi-arrow-left-circle me-1"></i>
-                                                            Vino de: {eq.ventaOrigen?.cliente?.nombre} {eq.ventaOrigen?.cliente?.apellido}
+                                                            Vino de: {eq.ventaOrigen?.cliente?.nombre}
                                                         </Button>
                                                     )}
-
                                                     {eq.ventaAsociada && (
-                                                        <Button
-                                                            variant="outline-success"
-                                                            size="sm"
-                                                            className="rounded-3 text-start w-100"
+                                                        <Button variant="outline-success" size="sm" className="rounded-3 text-start w-100"
                                                             onClick={() => handleVerDetalle(eq, 'ventaAsociada')}
-                                                            title="Ver a quién se vendió"
-                                                            style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                                                        >
+                                                            style={{ fontSize: '0.75rem', padding: '4px 8px' }}>
                                                             <i className="bi bi-receipt me-1"></i>
-                                                            Vendido a: {eq.ventaAsociada?.cliente?.nombre} {eq.ventaAsociada?.cliente?.apellido}
+                                                            Vendido a: {eq.ventaAsociada?.cliente?.nombre}
                                                         </Button>
                                                     )}
-
-                                                    {!eq.ventaOrigen && !eq.ventaAsociada && (
-                                                        <span className="text-muted">-</span>
-                                                    )}
+                                                    {!eq.ventaOrigen && !eq.ventaAsociada && <span className="text-muted">-</span>}
                                                 </div>
                                             </td>
-                                            <td>
-                                                <Badge bg={eq.disponible ? 'success' : 'secondary'}>
-                                                    {eq.disponible ? 'Sí' : 'No'}
-                                                </Badge>
-                                            </td>
+                                            <td><Badge bg={eq.disponible ? 'success' : 'secondary'}>{eq.disponible ? 'Sí' : 'No'}</Badge></td>
                                             <td style={{ color: '#666', fontSize: '0.85rem' }}>{formatoFecha(eq.fechaIngreso)}</td>
                                             <td onClick={(e) => e.stopPropagation()}>
                                                 <div className="d-flex gap-1">
@@ -766,22 +731,15 @@ export const EquiposUnificados = () => {
                 </Card>
             )}
 
-            {/* Botón Cargar más */}
             {hayMas && (
                 <div className="text-center mt-3">
                     <Button onClick={handleCargarMas} variant="outline-primary" className="rounded-3 px-4" disabled={cargandoMas}>
-                        {cargandoMas ? (
-                            <><Spinner size="sm" className="me-2" />Cargando...</>
-                        ) : (
-                            <><i className="bi bi-arrow-down me-2"></i>Cargar más ({restantes} restantes)</>
-                        )}
+                        {cargandoMas ? <><Spinner size="sm" className="me-2" />Cargando...</> : <><i className="bi bi-arrow-down me-2"></i>Cargar más ({restantes} restantes)</>}
                     </Button>
                 </div>
             )}
 
-            {/* ==========================================
-                MODAL CREAR/EDITAR CON NUEVOS CAMPOS
-                ========================================== */}
+            {/* MODAL CREAR/EDITAR */}
             <Modal show={showModal} onHide={() => setShowModal(false)} size="lg" centered className="equipo-modal">
                 <Modal.Header closeButton className="border-0 pb-0">
                     <Modal.Title className="fw-bold" style={{ color: '#1a1a1a' }}>
@@ -792,9 +750,16 @@ export const EquiposUnificados = () => {
                 </Modal.Header>
                 <Form onSubmit={handleGuardar}>
                     <Modal.Body className="pt-3">
-                        {/* ==========================================
-                            DATOS DEL EQUIPO (con serie, ios)
-                            ========================================== */}
+                        {/* 👇 AVISO SI ESTÁ VENDIDO */}
+                        {formData.esVendido && (
+                            <Alert variant="warning" className="mb-3 border-0" style={{ borderRadius: '8px', fontSize: '0.85rem' }}>
+                                <i className="bi bi-lock me-2"></i>
+                                <strong>Equipo vendido.</strong> Solo podés editar <strong>estado</strong> y <strong>bloqueo</strong>.
+                                El resto de los campos están bloqueados.
+                            </Alert>
+                        )}
+
+                        {/* DATOS DEL EQUIPO */}
                         <div className="border rounded-3 p-3 mb-4" style={{ backgroundColor: '#f8f9fa' }}>
                             <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                 <i className="bi bi-phone me-2"></i>Datos del Equipo
@@ -803,58 +768,47 @@ export const EquiposUnificados = () => {
                                 <Col md={6}>
                                     <Form.Label className="small fw-semibold text-secondary">Nombre <span className="text-danger">*</span></Form.Label>
                                     <Form.Control name="nombre" value={formData.nombre} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: iPhone 13" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: iPhone 13" disabled={saving || formData.esVendido} />
                                 </Col>
                                 <Col md={6}>
                                     <Form.Label className="small fw-semibold text-secondary">Modelo</Form.Label>
                                     <Form.Control name="modelo" value={formData.modelo} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: 13 pro max" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: 13 pro max" disabled={saving || formData.esVendido} />
                                 </Col>
                                 <Col md={4}>
                                     <Form.Label className="small fw-semibold text-secondary">Capacidad</Form.Label>
                                     <Form.Control name="capacidad" value={formData.capacidad} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: 128GB" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: 128GB" disabled={saving || formData.esVendido} />
                                 </Col>
                                 <Col md={4}>
                                     <Form.Label className="small fw-semibold text-secondary">IMEI</Form.Label>
                                     <Form.Control name="imei" value={formData.imei} onChange={handleChange}
-                                        className="rounded-3" placeholder="15 dígitos" disabled={saving} maxLength={15} />
+                                        className="rounded-3" placeholder="15 dígitos" disabled={saving || formData.esVendido} maxLength={15} />
                                 </Col>
                                 <Col md={4}>
                                     <Form.Label className="small fw-semibold text-secondary">Color</Form.Label>
                                     <Form.Control name="color" value={formData.color} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: Negro" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: Negro" disabled={saving || formData.esVendido} />
                                 </Col>
                                 <Col md={4}>
                                     <Form.Label className="small fw-semibold text-secondary">Batería</Form.Label>
                                     <Form.Control name="bateria" value={formData.bateria} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: 85%" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: 85%" disabled={saving || formData.esVendido} />
                                 </Col>
-
-                                {/* 👇 NUEVO: Serie */}
                                 <Col md={4}>
-                                    <Form.Label className="small fw-semibold text-secondary">
-                                        <i className="bi bi-upc me-1"></i>Número de Serie
-                                    </Form.Label>
+                                    <Form.Label className="small fw-semibold text-secondary"><i className="bi bi-upc me-1"></i>Serie</Form.Label>
                                     <Form.Control name="serie" value={formData.serie} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: F2LXXXXX" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: F2LXXXXX" disabled={saving || formData.esVendido} />
                                 </Col>
-
-                                {/* 👇 NUEVO: iOS */}
                                 <Col md={4}>
-                                    <Form.Label className="small fw-semibold text-secondary">
-                                        <i className="bi bi-apple me-1"></i>Versión de iOS
-                                    </Form.Label>
+                                    <Form.Label className="small fw-semibold text-secondary"><i className="bi bi-apple me-1"></i>iOS</Form.Label>
                                     <Form.Control name="ios" value={formData.ios} onChange={handleChange}
-                                        className="rounded-3" placeholder="Ej: 17.5" disabled={saving} />
+                                        className="rounded-3" placeholder="Ej: 17.5" disabled={saving || formData.esVendido} />
                                 </Col>
-
                                 <Col md={6}>
-                                    <Form.Label className="small fw-semibold text-secondary">
-                                        <i className="bi bi-geo-alt me-1"></i>Localidad
-                                    </Form.Label>
+                                    <Form.Label className="small fw-semibold text-secondary"><i className="bi bi-geo-alt me-1"></i>Localidad</Form.Label>
                                     <Form.Select name="localidad" value={formData.localidad} onChange={handleChange}
-                                        className="rounded-3" disabled={saving}>
+                                        className="rounded-3" disabled={saving || formData.esVendido}>
                                         <option value="">Seleccionar localidad</option>
                                         {localidades.map(loc => <option key={loc} value={loc}>{loc.charAt(0).toUpperCase() + loc.slice(1)}</option>)}
                                     </Form.Select>
@@ -862,95 +816,121 @@ export const EquiposUnificados = () => {
                             </Row>
                         </div>
 
-                        {/* ==========================================
-                            ACCESORIOS (NUEVO)
-                            ========================================== */}
+                        {/* ACCESORIOS */}
                         <div className="border rounded-3 p-3 mb-4" style={{ backgroundColor: '#f8f9fa' }}>
                             <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                 <i className="bi bi-bag me-2"></i>Accesorios Incluidos
                                 <Badge bg="secondary" className="ms-2" style={{ fontSize: '0.65rem' }}>
-                                    {formData.accesorios.length} {formData.accesorios.length === 1 ? 'accesorio' : 'accesorios'}
+                                    {formData.accesorios.length}
                                 </Badge>
                             </h6>
-
-                            {/* Input para agregar accesorio */}
-                            <Row className="g-2 mb-2">
-                                <Col md={8}>
-                                    <InputGroup>
-                                        <Form.Control
-                                            type="text"
-                                            value={nuevoAccesorio}
-                                            onChange={(e) => setNuevoAccesorio(e.target.value)}
-                                            onKeyPress={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    handleAgregarAccesorio();
-                                                }
-                                            }}
-                                            placeholder="Ej: Cargador original, Cable USB-C..."
-                                            className="rounded-start-3"
-                                            disabled={saving}
-                                        />
-                                        <Button
-                                            variant="outline-primary"
-                                            onClick={handleAgregarAccesorio}
-                                            disabled={saving || !nuevoAccesorio.trim()}
-                                            className="rounded-end-3"
-                                        >
-                                            <i className="bi bi-plus-lg me-1"></i>Agregar
-                                        </Button>
-                                    </InputGroup>
-                                </Col>
-                            </Row>
-
-                            {/* Sugerencias rápidas */}
-                            <div className="mb-2">
-                                <small className="text-muted d-block mb-1" style={{ fontSize: '0.75rem' }}>
-                                    <i className="bi bi-lightning me-1"></i>Sugerencias rápidas:
-                                </small>
-                                <div className="d-flex flex-wrap gap-1">
-                                    {accesoriosSugeridos.filter(acc => !formData.accesorios.includes(acc)).map(acc => (
-                                        <Badge
-                                            key={acc}
-                                            bg="light"
-                                            text="dark"
-                                            className="border"
-                                            style={{ cursor: 'pointer', fontSize: '0.75rem' }}
-                                            onClick={() => !saving && handleAgregarAccesorioSugerido(acc)}
-                                        >
-                                            <i className="bi bi-plus-circle me-1"></i>{acc}
-                                        </Badge>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Lista de accesorios agregados */}
+                            {!formData.esVendido && (
+                                <>
+                                    <Row className="g-2 mb-2">
+                                        <Col md={8}>
+                                            <InputGroup>
+                                                <Form.Control type="text" value={nuevoAccesorio}
+                                                    onChange={(e) => setNuevoAccesorio(e.target.value)}
+                                                    onKeyPress={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAgregarAccesorio(); } }}
+                                                    placeholder="Ej: Cargador original..." disabled={saving} />
+                                                <Button variant="outline-primary" onClick={handleAgregarAccesorio}
+                                                    disabled={saving || !nuevoAccesorio.trim()}>
+                                                    <i className="bi bi-plus-lg me-1"></i>Agregar
+                                                </Button>
+                                            </InputGroup>
+                                        </Col>
+                                    </Row>
+                                    <div className="mb-2">
+                                        <small className="text-muted d-block mb-1" style={{ fontSize: '0.75rem' }}>
+                                            <i className="bi bi-lightning me-1"></i>Sugerencias:
+                                        </small>
+                                        <div className="d-flex flex-wrap gap-1">
+                                            {accesoriosSugeridos.filter(acc => !formData.accesorios.includes(acc)).map(acc => (
+                                                <Badge key={acc} bg="light" text="dark" className="border"
+                                                    style={{ cursor: 'pointer', fontSize: '0.75rem' }}
+                                                    onClick={() => !saving && handleAgregarAccesorioSugerido(acc)}>
+                                                    <i className="bi bi-plus-circle me-1"></i>{acc}
+                                                </Badge>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                             {formData.accesorios.length > 0 && (
-                                <div className="mt-3">
+                                <div className="mt-2">
                                     {formData.accesorios.map((acc, idx) => (
                                         <div key={idx} className="d-flex justify-content-between align-items-center p-2 mb-1 bg-white rounded-3 border">
                                             <span style={{ fontSize: '0.85rem' }}>
-                                                <i className="bi bi-check-circle text-success me-2"></i>
-                                                {acc}
+                                                <i className="bi bi-check-circle text-success me-2"></i>{acc}
                                             </span>
-                                            <Button
-                                                variant="link"
-                                                className="p-0"
-                                                style={{ color: '#dc3545' }}
-                                                onClick={() => handleEliminarAccesorio(idx)}
-                                                disabled={saving}
-                                            >
-                                                <i className="bi bi-trash3"></i>
-                                            </Button>
+                                            {!formData.esVendido && (
+                                                <Button variant="link" className="p-0" style={{ color: '#dc3545' }}
+                                                    onClick={() => handleEliminarAccesorio(idx)} disabled={saving}>
+                                                    <i className="bi bi-trash3"></i>
+                                                </Button>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
                             )}
                         </div>
 
-                        {/* ==========================================
-                            ESTADO Y PRECIOS
-                            ========================================== */}
+                        {/* BLOQUEO (SIEMPRE EDITABLE) */}
+                        <div className="border rounded-3 p-3 mb-4" style={{ backgroundColor: formData.bloqueo.estaBloqueado ? '#fde8e8' : '#f8f9fa', transition: 'background 0.3s' }}>
+                            <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
+                                <i className="bi bi-shield-lock me-2"></i>Sistema de Bloqueo
+                                {formData.bloqueo.estaBloqueado && (
+                                    <Badge bg="danger" className="ms-2" style={{ fontSize: '0.65rem' }}>
+                                        <i className="bi bi-lock-fill me-1"></i>BLOQUEADO
+                                    </Badge>
+                                )}
+                            </h6>
+                            <Row className="g-3">
+                                <Col md={6}>
+                                    <Form.Check type="switch" id="toggle-tiene-sistema"
+                                        label={<span className="small fw-semibold">¿Tiene sistema de bloqueo?</span>}
+                                        checked={formData.bloqueo.tieneSistema}
+                                        onChange={(e) => handleToggleTieneSistema(e.target.checked)}
+                                        disabled={saving} />
+                                    <small className="text-muted d-block mt-1" style={{ fontSize: '0.75rem' }}>
+                                        iCloud, MDM, Google, Samsung, etc.
+                                    </small>
+                                </Col>
+                                <Col md={6}>
+                                    <Form.Check type="switch" id="toggle-esta-bloqueado"
+                                        label={<span className="small fw-semibold">¿Está bloqueado ahora?</span>}
+                                        checked={formData.bloqueo.estaBloqueado}
+                                        onChange={(e) => handleToggleEstaBloqueado(e.target.checked)}
+                                        disabled={saving} />
+                                    <small className="text-muted d-block mt-1" style={{ fontSize: '0.75rem' }}>
+                                        Al activarlo se fuerza "tiene sistema" ✅
+                                    </small>
+                                </Col>
+                                {formData.bloqueo.tieneSistema && (
+                                    <Col md={12}>
+                                        <Form.Label className="small fw-semibold text-secondary">Tipo de bloqueo</Form.Label>
+                                        <div className="d-flex flex-wrap gap-2">
+                                            {tiposBloqueo.map(t => (
+                                                <Button key={t.value} type="button" size="sm"
+                                                    variant={formData.bloqueo.tipo === t.value ? 'danger' : 'outline-secondary'}
+                                                    onClick={() => handleTipoBloqueo(t.value)}
+                                                    disabled={saving} className="rounded-3" style={{ fontSize: '0.8rem' }}>
+                                                    <i className={`bi ${t.icon} me-1`}></i>{t.label}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </Col>
+                                )}
+                            </Row>
+                            {formData.bloqueo.estaBloqueado && (
+                                <Alert variant="danger" className="mt-3 mb-0 py-2" style={{ fontSize: '0.8rem', borderRadius: '8px' }}>
+                                    <i className="bi bi-exclamation-triangle me-1"></i>
+                                    Este equipo quedará <strong>bloqueado</strong> al guardar.
+                                </Alert>
+                            )}
+                        </div>
+
+                        {/* ESTADO Y PRECIOS */}
                         <div className="border rounded-3 p-3 mb-4" style={{ backgroundColor: '#f8f9fa' }}>
                             <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                 <i className="bi bi-tag me-2"></i>Estado y {tipoEquipo === 'canje' ? 'Valor Tasado' : 'Precios'}
@@ -967,32 +947,32 @@ export const EquiposUnificados = () => {
                                     <>
                                         <Col md={4}>
                                             <Form.Label className="small fw-semibold text-secondary">Precio Compra ($)</Form.Label>
-                                            <InputGroup className="rounded-3">
+                                            <InputGroup>
                                                 <InputGroup.Text style={{ backgroundColor: '#fff' }}>$</InputGroup.Text>
                                                 <Form.Control type="number" name="precioCompra" value={formData.precioCompra}
-                                                    onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                    onChange={handleChange} disabled={saving || formData.esVendido} min={0} step={100} />
                                             </InputGroup>
                                         </Col>
                                         <Col md={4}>
                                             <Form.Label className="small fw-semibold text-secondary">Precio Venta ($) <span className="text-danger">*</span></Form.Label>
-                                            <InputGroup className="rounded-3">
+                                            <InputGroup>
                                                 <InputGroup.Text style={{ backgroundColor: '#fff' }}>$</InputGroup.Text>
                                                 <Form.Control type="number" name="precioVenta" value={formData.precioVenta}
-                                                    onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                    onChange={handleChange} disabled={saving || formData.esVendido} min={0} step={100} />
                                             </InputGroup>
                                         </Col>
                                     </>
                                 ) : (
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold text-secondary">Valor Tasado ($) <span className="text-danger">*</span></Form.Label>
-                                        <InputGroup className="rounded-3">
+                                        <InputGroup>
                                             <InputGroup.Text style={{ backgroundColor: '#fff' }}>$</InputGroup.Text>
                                             <Form.Control type="number" name="valorTasado" value={formData.valorTasado}
-                                                onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                onChange={handleChange} disabled={saving || formData.esVendido} min={0} step={100} />
                                         </InputGroup>
                                     </Col>
                                 )}
-                                {equipoEditar && (
+                                {equipoEditar && !formData.esVendido && (
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold text-secondary">Disponibilidad</Form.Label>
                                         <Form.Select name="disponible" value={formData.disponible}
@@ -1006,24 +986,25 @@ export const EquiposUnificados = () => {
                             </Row>
                         </div>
 
-                        {/* ==========================================
-                            PROVEEDOR (solo stock)
-                            ========================================== */}
+                        {/* PROVEEDOR */}
                         {tipoEquipo === 'stock' && (
                             <div className="border rounded-3 p-3 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
                                 <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
-                                    <i className="bi bi-truck me-2"></i>Proveedor <Badge bg="secondary" className="ms-1" style={{ fontSize: '0.65rem' }}>Opcional</Badge>
+                                    <i className="bi bi-truck me-2"></i>Proveedor
+                                    <Badge bg="secondary" className="ms-1" style={{ fontSize: '0.65rem' }}>Opcional</Badge>
                                 </h6>
                                 <Row className="g-3">
                                     <Col md={6}>
                                         <Form.Label className="small fw-semibold text-secondary">Nombre</Form.Label>
                                         <Form.Control name="proveedor.nombre" value={formData.proveedor.nombre}
-                                            onChange={handleChange} className="rounded-3" placeholder="Nombre del proveedor" disabled={saving} />
+                                            onChange={handleChange} className="rounded-3"
+                                            placeholder="Nombre del proveedor" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={6}>
                                         <Form.Label className="small fw-semibold text-secondary">Teléfono</Form.Label>
                                         <Form.Control name="proveedor.telefono" value={formData.proveedor.telefono}
-                                            onChange={handleChange} className="rounded-3" placeholder="Teléfono del proveedor" disabled={saving} />
+                                            onChange={handleChange} className="rounded-3"
+                                            placeholder="Teléfono del proveedor" disabled={saving || formData.esVendido} />
                                     </Col>
                                 </Row>
                             </div>
@@ -1046,7 +1027,7 @@ export const EquiposUnificados = () => {
                 </Form>
             </Modal>
 
-            {/* Modal Eliminar */}
+            {/* MODAL ELIMINAR */}
             <Modal show={showDelete} onHide={() => setShowDelete(false)} size="sm" centered>
                 <Modal.Header closeButton className="border-0 pb-0">
                     <Modal.Title className="fw-bold" style={{ color: '#1a1a1a' }}>
@@ -1058,16 +1039,14 @@ export const EquiposUnificados = () => {
                     <p className="text-muted small">Esta acción no se puede deshacer.</p>
                 </Modal.Body>
                 <Modal.Footer className="border-0 pt-0">
-                    <Button variant="secondary" onClick={() => setShowDelete(false)} className="rounded-3" disabled={saving}>
-                        Cancelar
-                    </Button>
+                    <Button variant="secondary" onClick={() => setShowDelete(false)} className="rounded-3" disabled={saving}>Cancelar</Button>
                     <Button variant="danger" onClick={handleEliminar} className="rounded-3" disabled={saving}>
                         {saving ? <Spinner size="sm" /> : 'Eliminar'}
                     </Button>
                 </Modal.Footer>
             </Modal>
 
-            {/* Modal Detalle de Venta */}
+            {/* MODAL DETALLE */}
             <Modal show={showDetalleModal} onHide={() => setShowDetalleModal(false)} size="lg" centered>
                 <Modal.Header closeButton className="border-0 pb-0">
                     <Modal.Title className="fw-bold" style={{ color: '#1a1a1a' }}>
@@ -1085,7 +1064,6 @@ export const EquiposUnificados = () => {
                             </Badge>
                         </Alert>
                     )}
-
                     {detalleData ? (
                         <div>
                             <div className="border rounded-3 p-3 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
@@ -1095,9 +1073,7 @@ export const EquiposUnificados = () => {
                                 <Row className="g-3">
                                     <Col md={6}>
                                         <small className="text-muted d-block">Cliente</small>
-                                        <strong style={{ color: '#333' }}>
-                                            {detalleData.cliente?.nombre} {detalleData.cliente?.apellido}
-                                        </strong>
+                                        <strong style={{ color: '#333' }}>{detalleData.cliente?.nombre} {detalleData.cliente?.apellido}</strong>
                                         <div><small className="text-muted">DNI: {detalleData.cliente?.dni || 'N/A'}</small></div>
                                     </Col>
                                     <Col md={6}>
@@ -1118,184 +1094,110 @@ export const EquiposUnificados = () => {
                                     </Col>
                                 </Row>
                             </div>
-
                             <div className="border rounded-3 p-3 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
                                 <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                     <i className="bi bi-phone me-2"></i>Producto Entregado
                                 </h6>
                                 <Row className="g-3">
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">Nombre</small>
-                                        <strong style={{ color: '#333' }}>{detalleData.producto?.nombre || 'N/A'}</strong>
-                                    </Col>
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">Modelo</small>
-                                        <span style={{ color: '#333' }}>{detalleData.producto?.modelo || 'N/A'}</span>
-                                    </Col>
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">IMEI</small>
-                                        <span style={{ color: '#333' }}>{detalleData.producto?.imei || 'N/A'}</span>
-                                    </Col>
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">Estado</small>
-                                        <Badge bg="secondary">{detalleData.producto?.estado || 'N/A'}</Badge>
-                                    </Col>
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">Valor</small>
-                                        <strong style={{ color: '#198754' }}>{formatoMoneda(detalleData.producto?.valor)}</strong>
-                                    </Col>
-                                    <Col md={4}>
-                                        <small className="text-muted d-block">Batería</small>
-                                        <span style={{ color: '#333' }}>{detalleData.producto?.bateria || 'N/A'}</span>
-                                    </Col>
+                                    <Col md={4}><small className="text-muted d-block">Nombre</small><strong>{detalleData.producto?.nombre || 'N/A'}</strong></Col>
+                                    <Col md={4}><small className="text-muted d-block">Modelo</small><span>{detalleData.producto?.modelo || 'N/A'}</span></Col>
+                                    <Col md={4}><small className="text-muted d-block">IMEI</small><span>{detalleData.producto?.imei || 'N/A'}</span></Col>
+                                    <Col md={4}><small className="text-muted d-block">Estado</small><Badge bg="secondary">{detalleData.producto?.estado || 'N/A'}</Badge></Col>
+                                    <Col md={4}><small className="text-muted d-block">Valor</small><strong style={{ color: '#198754' }}>{formatoMoneda(detalleData.producto?.valor)}</strong></Col>
+                                    <Col md={4}><small className="text-muted d-block">Batería</small><span>{detalleData.producto?.bateria || 'N/A'}</span></Col>
                                 </Row>
                             </div>
-
                             <div className="border rounded-3 p-3 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
                                 <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                     <i className="bi bi-cash me-2"></i>Montos
                                 </h6>
                                 <Row className="g-3">
-                                    <Col md={3}>
-                                        <small className="text-muted d-block">Monto Total</small>
-                                        <strong style={{ color: '#198754' }}>{formatoMoneda(detalleData.montoTotal)}</strong>
-                                    </Col>
-                                    <Col md={3}>
-                                        <small className="text-muted d-block">Monto Pagado</small>
-                                        <span style={{ color: '#333' }}>{formatoMoneda(detalleData.montoPagado)}</span>
-                                    </Col>
-                                    <Col md={3}>
-                                        <small className="text-muted d-block">Saldo</small>
-                                        <span style={{ color: '#dc3545' }}>
-                                            {formatoMoneda((detalleData.montoTotal || 0) - (detalleData.montoPagado || 0))}
-                                        </span>
-                                    </Col>
-                                    <Col md={3}>
-                                        <small className="text-muted d-block">Conducta</small>
-                                        {badgeConducta(detalleData.conducta_pago)}
-                                    </Col>
+                                    <Col md={3}><small className="text-muted d-block">Monto Total</small><strong style={{ color: '#198754' }}>{formatoMoneda(detalleData.montoTotal)}</strong></Col>
+                                    <Col md={3}><small className="text-muted d-block">Monto Pagado</small><span>{formatoMoneda(detalleData.montoPagado)}</span></Col>
+                                    <Col md={3}><small className="text-muted d-block">Saldo</small><span style={{ color: '#dc3545' }}>{formatoMoneda((detalleData.montoTotal || 0) - (detalleData.montoPagado || 0))}</span></Col>
+                                    <Col md={3}><small className="text-muted d-block">Conducta</small>{badgeConducta(detalleData.conducta_pago)}</Col>
                                 </Row>
                             </div>
-
                             {detalleData.pagos && detalleData.pagos.length > 0 && (
                                 <div className="border rounded-3 p-3 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
                                     <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
-                                        <i className="bi bi-credit-card me-2"></i>Pagos Realizados
+                                        <i className="bi bi-credit-card me-2"></i>Pagos
                                     </h6>
                                     {detalleData.pagos.map((pago, idx) => (
-                                        <div key={idx} className="d-flex justify-content-between align-items-center py-1" style={{ borderBottom: '1px solid #e5e5e5' }}>
-                                            <span style={{ color: '#333' }}>
-                                                <Badge bg="light" text="dark" className="me-2">{pago.metodo}</Badge>
-                                                {formatoFecha(pago.fecha)}
-                                            </span>
+                                        <div key={idx} className="d-flex justify-content-between py-1" style={{ borderBottom: '1px solid #e5e5e5' }}>
+                                            <span><Badge bg="light" text="dark" className="me-2">{pago.metodo}</Badge>{formatoFecha(pago.fecha)}</span>
                                             <strong style={{ color: '#198754' }}>{formatoMoneda(pago.monto)}</strong>
                                         </div>
                                     ))}
                                 </div>
                             )}
-
                             {detalleData.cuotas && detalleData.cuotas.length > 0 && (
                                 <div className="border rounded-3 p-3" style={{ backgroundColor: '#f8f9fa' }}>
                                     <h6 className="fw-bold text-secondary mb-3" style={{ fontSize: '0.85rem' }}>
                                         <i className="bi bi-calendar3 me-2"></i>Cuotas
-                                        <Badge bg="info" className="ms-2">{detalleData.frecuenciaCuota || 'N/A'}</Badge>
                                     </h6>
-                                    <div className="table-responsive">
-                                        <Table size="sm" className="mb-0" style={{ fontSize: '0.8rem' }}>
-                                            <thead>
-                                                <tr>
-                                                    <th>#</th>
-                                                    <th>Monto</th>
-                                                    <th>Pagado</th>
-                                                    <th>Estado</th>
-                                                    <th>Fecha Cobro</th>
+                                    <Table size="sm" className="mb-0" style={{ fontSize: '0.8rem' }}>
+                                        <thead><tr><th>#</th><th>Monto</th><th>Pagado</th><th>Estado</th><th>Fecha</th></tr></thead>
+                                        <tbody>
+                                            {detalleData.cuotas.map((cuota, idx) => (
+                                                <tr key={idx}>
+                                                    <td>{cuota.numeroCuota || idx + 1}</td>
+                                                    <td>{formatoMoneda(cuota.montoCuota)}</td>
+                                                    <td>{formatoMoneda(cuota.montoPagado)}</td>
+                                                    <td>
+                                                        <Badge bg={cuota.estado_cuota === 'pagada' ? 'success' : cuota.estado_cuota === 'pago parcial' ? 'warning' : cuota.estado_cuota === 'no pagada' ? 'danger' : 'secondary'}>
+                                                            {cuota.estado_cuota || 'pendiente'}
+                                                        </Badge>
+                                                    </td>
+                                                    <td>{formatoFecha(cuota.fechaCobrada)}</td>
                                                 </tr>
-                                            </thead>
-                                            <tbody>
-                                                {detalleData.cuotas.map((cuota, idx) => (
-                                                    <tr key={idx}>
-                                                        <td>{cuota.numeroCuota || idx + 1}</td>
-                                                        <td>{formatoMoneda(cuota.montoCuota)}</td>
-                                                        <td>{formatoMoneda(cuota.montoPagado)}</td>
-                                                        <td>
-                                                            <Badge bg={
-                                                                cuota.estado_cuota === 'pagada' ? 'success' :
-                                                                    cuota.estado_cuota === 'pago parcial' ? 'warning' :
-                                                                        cuota.estado_cuota === 'no pagada' ? 'danger' : 'secondary'
-                                                            }>
-                                                                {cuota.estado_cuota || 'pendiente'}
-                                                            </Badge>
-                                                        </td>
-                                                        <td>{formatoFecha(cuota.fechaCobrada)}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </Table>
-                                    </div>
+                                            ))}
+                                        </tbody>
+                                    </Table>
                                 </div>
                             )}
                         </div>
-                    ) : (
-                        <p className="text-muted">No hay información disponible</p>
-                    )}
+                    ) : <p className="text-muted">No hay información disponible</p>}
                 </Modal.Body>
                 <Modal.Footer className="border-0 pt-0">
-                    <Button variant="secondary" onClick={() => setShowDetalleModal(false)} className="rounded-3">
-                        Cerrar
-                    </Button>
+                    <Button variant="secondary" onClick={() => setShowDetalleModal(false)} className="rounded-3">Cerrar</Button>
                 </Modal.Footer>
             </Modal>
 
-            {/* Modal de Notas */}
+            {/* MODAL NOTAS */}
             <Modal show={showNotasModal} onHide={() => setShowNotasModal(false)} size="lg" centered>
                 <Modal.Header closeButton className="border-0 pb-0">
                     <Modal.Title className="fw-bold" style={{ color: '#1a1a1a' }}>
-                        <i className="bi bi-chat-left-text me-2" style={{ color: '#3483FA' }}></i>
-                        Notas del Equipo
+                        <i className="bi bi-chat-left-text me-2" style={{ color: '#3483FA' }}></i>Notas del Equipo
                     </Modal.Title>
                 </Modal.Header>
                 <Modal.Body>
                     {equipoNotas && (
                         <>
                             <div className="mb-4">
-                                <div className="fw-bold" style={{ fontSize: '1.1rem' }}>
-                                    {equipoNotas.nombre} {equipoNotas.modelo}
-                                </div>
+                                <div className="fw-bold" style={{ fontSize: '1.1rem' }}>{equipoNotas.nombre} {equipoNotas.modelo}</div>
                                 <div className="d-flex gap-2 mt-1">
-                                    <Badge bg={equipoNotas.origen === 'canje' ? 'warning' : 'primary'}
-                                        text={equipoNotas.origen === 'canje' ? 'dark' : 'white'}>
+                                    <Badge bg={equipoNotas.origen === 'canje' ? 'warning' : 'primary'} text={equipoNotas.origen === 'canje' ? 'dark' : 'white'}>
                                         {equipoNotas.origen}
                                     </Badge>
                                     <Badge bg="light" text="dark" className="border">
-                                        <i className="bi bi-chat-left-text me-1"></i>
-                                        {equipoNotas.notas?.length || 0} notas
+                                        <i className="bi bi-chat-left-text me-1"></i>{equipoNotas.notas?.length || 0} notas
                                     </Badge>
                                 </div>
                             </div>
-
                             {equipoNotas.notas && equipoNotas.notas.length > 0 ? (
                                 <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
                                     {equipoNotas.notas.map((nota, idx) => (
                                         <div key={idx} className="border rounded-3 p-3 mb-2"
                                             style={{
-                                                backgroundColor: nota.tipo === 'importante' ? '#fde8e8' :
-                                                    nota.tipo === 'mantenimiento' ? '#fff3cd' :
-                                                        nota.tipo === 'reparacion' ? '#e3f2fd' : '#f8f9fa'
+                                                backgroundColor: nota.tipo === 'importante' ? '#fde8e8' : nota.tipo === 'mantenimiento' ? '#fff3cd' : nota.tipo === 'reparacion' ? '#e3f2fd' : '#f8f9fa'
                                             }}>
                                             <div className="d-flex justify-content-between align-items-center mb-2">
                                                 {badgeTipoNota(nota.tipo)}
-                                                <small className="text-muted">
-                                                    <i className="bi bi-calendar me-1"></i>
-                                                    {nota.fechaFormateada || formatoFecha(nota.fecha)}
-                                                </small>
+                                                <small className="text-muted"><i className="bi bi-calendar me-1"></i>{nota.fechaFormateada || formatoFecha(nota.fecha)}</small>
                                             </div>
-                                            <p className="mb-1" style={{ color: '#333', fontSize: '0.9rem' }}>
-                                                {nota.texto}
-                                            </p>
-                                            <small className="text-muted">
-                                                <i className="bi bi-person me-1"></i>
-                                                {nota.usuario?.nombre || 'Sistema'}
-                                            </small>
+                                            <p className="mb-1" style={{ color: '#333', fontSize: '0.9rem' }}>{nota.texto}</p>
+                                            <small className="text-muted"><i className="bi bi-person me-1"></i>{nota.usuario?.nombre || 'Sistema'}</small>
                                         </div>
                                     ))}
                                 </div>
@@ -1309,9 +1211,7 @@ export const EquiposUnificados = () => {
                     )}
                 </Modal.Body>
                 <Modal.Footer className="border-0 pt-0">
-                    <Button variant="secondary" onClick={() => setShowNotasModal(false)} className="rounded-3">
-                        Cerrar
-                    </Button>
+                    <Button variant="secondary" onClick={() => setShowNotasModal(false)} className="rounded-3">Cerrar</Button>
                 </Modal.Footer>
             </Modal>
 

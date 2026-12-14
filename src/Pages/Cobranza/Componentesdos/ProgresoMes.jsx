@@ -7,7 +7,7 @@ const HITOS = [
   { dia: 1, titulo: 'Día 1', descripcion: 'Proyección enviada' },
   { dia: 10, titulo: 'Día 10', descripcion: 'Vencimiento y corte' },
   { dia: 11, titulo: 'Día 11', descripcion: 'Empieza la mora' },
-  { dia: 16, titulo: 'Día 16', descripcion: 'Bloqueo CelluLock' },
+  { dia: 16, titulo: 'Día 16', descripcion: 'Bloqueo del equipo' },
   { dia: 20, titulo: 'Día 20', descripcion: 'Reporte de avance' },
   { dia: 30, titulo: 'Día 30', descripcion: 'Cierre del mes' }
 ];

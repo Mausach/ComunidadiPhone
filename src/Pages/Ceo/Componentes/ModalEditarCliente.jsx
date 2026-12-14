@@ -20,6 +20,7 @@ export const ModalEditarCliente = ({
     telefono2: '',
     email: '',
     direccion: '',
+    referencia_dir: '',   // 👈 NUEVO
     situacionCrediticia: 1,
     activo: true
   });
@@ -46,6 +47,7 @@ export const ModalEditarCliente = ({
         telefono2: cliente.telefono2 || cliente.telefonoSecundario || '',
         email: cliente.email || '',
         direccion: cliente.direccion || '',
+        referencia_dir: cliente.referencia_dir || '',   // 👈 NUEVO
         situacionCrediticia: cliente.situacionCrediticia || 1,
         activo: cliente.activo !== undefined ? cliente.activo : true
       });
@@ -353,10 +355,6 @@ export const ModalEditarCliente = ({
                       className="rounded-3"
                       disabled={loading}
                     />
-                    <Form.Text className="text-muted small">
-                      <i className="bi bi-info-circle me-1"></i>
-                      Opcional - Se valida formato
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group>
                     <Form.Label className="small fw-semibold text-secondary">Teléfono</Form.Label>
@@ -396,6 +394,25 @@ export const ModalEditarCliente = ({
                       disabled={loading}
                       required
                     />
+                  </Form.Group>
+                  {/* 👇 NUEVO CAMPO */}
+                  <Form.Group>
+                    <Form.Label className="small fw-semibold text-secondary">
+                      Referencia de Dirección
+                    </Form.Label>
+                    <Form.Control
+                      type="text"
+                      name="referencia_dir"
+                      value={formData.referencia_dir}
+                      onChange={handleChange}
+                      placeholder="Ej: Casa de rejas verdes, entre calles..."
+                      className="rounded-3"
+                      disabled={loading}
+                    />
+                    <Form.Text className="text-muted small">
+                      <i className="bi bi-info-circle me-1"></i>
+                      Ayuda a ubicar el domicilio (opcional)
+                    </Form.Text>
                   </Form.Group>
                 </div>
               </div>
@@ -467,9 +484,7 @@ export const ModalEditarCliente = ({
             </Col>
           </Row>
 
-          {/* ==========================================
-              BOTONES DE ACCIÓN
-              ========================================== */}
+          {/* BOTONES DE ACCIÓN */}
           <div className="d-flex gap-2 justify-content-end pt-3 mt-3 border-top">
             <Button
               variant="secondary"
@@ -503,78 +518,22 @@ export const ModalEditarCliente = ({
         </Form>
       </Modal.Body>
 
-      {/* ==========================================
-          ESTILOS
-          ========================================== */}
       <style>{`
         @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(-10px); }
+          to { opacity: 1; transform: translateY(0); }
         }
-
-        .edit-cliente-modal .modal-dialog {
-          max-width: 1100px;
-        }
-
-        .edit-cliente-modal .modal-content {
-          border-radius: 16px;
-          overflow: hidden;
-        }
-
-        .edit-cliente-modal .modal-body {
-          max-height: 80vh;
-          overflow-y: auto;
-          padding: 1.5rem;
-        }
-
-        .edit-cliente-modal .modal-body::-webkit-scrollbar {
-          width: 6px;
-        }
-
-        .edit-cliente-modal .modal-body::-webkit-scrollbar-track {
-          background: #f1f1f1;
-          border-radius: 3px;
-        }
-
-        .edit-cliente-modal .modal-body::-webkit-scrollbar-thumb {
-          background: #c1c1c1;
-          border-radius: 3px;
-        }
-
-        .edit-cliente-modal .modal-body::-webkit-scrollbar-thumb:hover {
-          background: #a8a8a8;
-        }
-
+        .edit-cliente-modal .modal-dialog { max-width: 1100px; }
+        .edit-cliente-modal .modal-content { border-radius: 16px; overflow: hidden; }
+        .edit-cliente-modal .modal-body { max-height: 80vh; overflow-y: auto; padding: 1.5rem; }
+        .edit-cliente-modal .modal-body::-webkit-scrollbar { width: 6px; }
+        .edit-cliente-modal .modal-body::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 3px; }
+        .edit-cliente-modal .modal-body::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 3px; }
         .edit-cliente-modal .form-control:focus,
-        .edit-cliente-modal .form-select:focus {
-          border-color: #3483FA;
-          box-shadow: 0 0 0 3px rgba(52, 131, 250, 0.1);
-        }
-
-        .edit-cliente-modal .border.rounded-3 {
-          transition: all 0.2s ease;
-        }
-
-        .edit-cliente-modal .border.rounded-3:hover {
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-        }
-
+        .edit-cliente-modal .form-select:focus { border-color: #3483FA; box-shadow: 0 0 0 3px rgba(52, 131, 250, 0.1); }
         @media (max-width: 992px) {
-          .edit-cliente-modal .modal-dialog {
-            max-width: 100%;
-            margin: 1rem;
-          }
-          
-          .edit-cliente-modal .modal-body {
-            max-height: 85vh;
-            padding: 1rem;
-          }
+          .edit-cliente-modal .modal-dialog { max-width: 100%; margin: 1rem; }
+          .edit-cliente-modal .modal-body { max-height: 85vh; padding: 1rem; }
         }
       `}</style>
     </Modal>

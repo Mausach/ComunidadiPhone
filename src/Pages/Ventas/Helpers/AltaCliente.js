@@ -1,6 +1,7 @@
 // Ventas/Helpers/verificarCliente.js
 import authApi from "../../../Api/authApi";
 
+
 export const crearCliente = async (clienteData, setClienteData, showAlert, esExistente = false) => {
   try {
 
@@ -26,9 +27,10 @@ export const crearCliente = async (clienteData, setClienteData, showAlert, esExi
       direccion: clienteData.direccion.trim(),
       ...(clienteData.cuil?.trim() && { cuil: clienteData.cuil.trim() }),
       ...(clienteData.telefono?.trim() && { telefono: clienteData.telefono.trim() }),
-      // 👉 AGREGADO: telefono2
       ...(clienteData.telefono2?.trim() && { telefono2: clienteData.telefono2.trim() }),
       ...(clienteData.email?.trim() && { email: clienteData.email.trim().toLowerCase() }),
+      // 👇 NUEVO: referencia_dir
+      ...(clienteData.referencia_dir?.trim() && { referencia_dir: clienteData.referencia_dir.trim() }),
       situacionCrediticia: parseInt(clienteData.situacionCrediticia, 10) || 1
     };
 

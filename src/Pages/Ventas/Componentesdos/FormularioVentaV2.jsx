@@ -33,7 +33,12 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
         requiereGarante: false,
         garante: { nombre: '', apellido: '', dni: '', cuil: '', telefono: '', telefono2: '', email: '', direccion: '', relacion: '', ocupacion: '', localidad: '' },
         montoCuota: 0, cantidadCuotas: 0, cuotaEntrega: 0, frecuencia: 'mensual',
-        equipoCanje: { nombre: '', modelo: '', imei: '', color: '', bateria: '', estado: 'bueno', valorTasado: 0 },
+        // 👇 NUEVO: bloqueo en equipoCanje
+        equipoCanje: {
+            nombre: '', modelo: '', imei: '', color: '', bateria: '',
+            estado: 'bueno', valorTasado: 0,
+            bloqueo: { tieneSistema: false, estaBloqueado: false, tipo: '' }
+        },
         descuentos: [], notas: [], vendedor: vendedor || ''
     });
 
@@ -63,6 +68,14 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
             if (['plan_canje', 'plan_canje_cuotas'].includes(formData.tipoVenta)) {
                 if (!formData.equipoCanje.nombre.trim()) return 'El nombre del equipo a canjear es obligatorio';
                 if (!formData.equipoCanje.valorTasado || parseFloat(formData.equipoCanje.valorTasado) <= 0) return 'El valor tasado del canje debe ser mayor a 0';
+                // 👇 NUEVA validación de bloqueo del canje
+                const bloq = formData.equipoCanje.bloqueo;
+                if (bloq?.estaBloqueado && !bloq?.tieneSistema) {
+                    return 'No podés marcar como bloqueado sin sistema de bloqueo';
+                }
+                if (bloq?.tieneSistema && !bloq?.tipo) {
+                    return 'Seleccioná un tipo de bloqueo del canje (iCloud, MDM, Google...)';
+                }
             }
         }
         if (paso === 2) {
@@ -99,23 +112,17 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
 
     const handlePrev = () => setPaso(p => Math.max(p - 1, 0));
 
-    // En FormularioVentaV2.jsx, reemplazá el handleSubmit actual por este:
-
     const handleSubmit = async () => {
         const error = validarPaso();
         if (error) return showAlert(error, 'warning');
 
         try {
-            // ==========================================
-            // 🛠️ ARMAMOS EL PAYLOAD EXACTO QUE ESPERA EL BACKEND
-            // ==========================================
-
-            // 1. Pagos válidos (solo los que tienen monto > 0)
+            // 1. Pagos válidos
             const pagosValidos = formData.pagos
                 .filter(p => p.monto > 0 && p.metodo)
                 .map(p => ({ monto: parseFloat(p.monto), metodo: p.metodo, notas: [] }));
 
-            // 2. Datos del garante (si aplica)
+            // 2. Datos del garante
             const incluirGarante = formData.tipoVenta === 'sistema1' || formData.requiereGarante;
             const datosGarante = incluirGarante ? {
                 nombre: formData.garante.nombre.trim(),
@@ -131,7 +138,7 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
                 localidad: formData.garante.localidad || ''
             } : {};
 
-            // 3. Equipo de canje (si aplica)
+            // 3. Equipo de canje (con bloqueo 👇)
             const esPlanCanje = ['plan_canje', 'plan_canje_cuotas'].includes(formData.tipoVenta);
             const datosEquipoCanje = esPlanCanje ? {
                 nombre: formData.equipoCanje.nombre.trim(),
@@ -140,19 +147,22 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
                 color: formData.equipoCanje.color.trim() || '',
                 bateria: formData.equipoCanje.bateria.trim() || '',
                 estado: formData.equipoCanje.estado || 'bueno',
-                valorTasado: parseFloat(formData.equipoCanje.valorTasado)
+                valorTasado: parseFloat(formData.equipoCanje.valorTasado),
+                // 👇 NUEVO: bloqueo del equipo canje
+                bloqueo: {
+                    tieneSistema: formData.equipoCanje.bloqueo?.tieneSistema || false,
+                    estaBloqueado: formData.equipoCanje.bloqueo?.estaBloqueado || false,
+                    tipo: formData.equipoCanje.bloqueo?.tipo || null
+                }
             } : {};
 
             // 4. Equipo seleccionado (si viene del stock)
-            // Nota: Si el usuario seleccionó un equipo del stock, necesitamos su ID.
-            // Como en el V2 no guardamos el equipoSeleccionado en el formData, 
-            // tendríamos que agregarlo. Asumo que lo agregaste, si no, avisame.
             const equipoSeleccionadoPayload = formData.equipoSeleccionado ? {
                 _id: formData.equipoSeleccionado._id,
                 origen: formData.equipoSeleccionado.origen
             } : null;
 
-            // 5. Construimos el payload final
+            // 5. Payload final
             const payload = {
                 tipoVenta: formData.tipoVenta,
                 localidad: formData.localidad,
@@ -160,7 +170,6 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
                 fechaEntrega: formData.fechaEntrega || null,
                 vendedor: formData.vendedor || '',
 
-                // 👇 ACÁ ESTÁ LA CLAVE: El objeto cliente que el backend no encontraba
                 cliente: {
                     nombre: clienteData.nombre,
                     apellido: clienteData.apellido,
@@ -189,7 +198,7 @@ export const FormularioVentaV2 = ({ clienteData, onSubmit, isLoading, vendedor, 
                 cuotaEntrega: parseInt(formData.cuotaEntrega) || 0,
                 frecuencia: formData.frecuencia || 'mensual',
                 equipoCanje: datosEquipoCanje,
-                equipoSeleccionado: equipoSeleccionadoPayload, // Para que el backend marque el equipo como vendido
+                equipoSeleccionado: equipoSeleccionadoPayload,
                 descuentos: formData.descuentos,
                 notas: formData.notas
             };

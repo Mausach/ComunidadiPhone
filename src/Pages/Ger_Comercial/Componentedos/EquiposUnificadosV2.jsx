@@ -1,12 +1,11 @@
 // src/Pages/Ceo/Componentes/EquiposUnificados.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import { listarEquipos, crearEquipoStock, crearEquipoCanje, editarEquipo, eliminarEquipo } from '../../Ceo/Helpers/stockunicoapi';
-import { COLORS } from '../../Cobranza/Helperss/colors'; // Ajustá la ruta si es necesario
+import { COLORS } from '../../Cobranza/Helperss/colors';
 import { Container, Row, Col, Card, Form, InputGroup, Button, Spinner, Alert, Modal, Table } from 'react-bootstrap';
 
-
 // ==========================================
-// COMPONENTE PILL (Reemplazo de Badge)
+// COMPONENTE PILL
 // ==========================================
 const Pill = ({ children, bg, color, border, icon, style = {} }) => (
     <span
@@ -27,10 +26,22 @@ const localidades = ['santiago capital', 'la banda', 'añatuya', 'monte quemado'
 const estadosEquipo = ['sellado', 'semi nuevo', 'reacondicionado', 'exhibicion', 'bueno', 'regular', 'malo'];
 const accesoriosSugeridos = ['Cargador', 'Cable USB-C', 'Cable Lightning', 'Auriculares', 'Caja original', 'Manual', 'Funda', 'Protector de pantalla', 'Adaptador de corriente', 'SIM card'];
 
+const tiposBloqueo = [
+    { value: 'icloud', label: 'iCloud', icon: 'apple' },
+    { value: 'mdm', label: 'MDM', icon: 'shield-lock' },
+    { value: 'google', label: 'Google / FRP', icon: 'google' },
+    { value: 'samsung', label: 'Samsung', icon: 'phone' },
+    { value: 'otro', label: 'Otro', icon: 'three-dots' }
+];
+
 const formatoMoneda = (v) => !v && v !== 0 ? '$0' : new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(v);
 const formatoFecha = (f) => !f ? '-' : new Date(f).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-// Config Pills
+const bloqueoInicial = () => ({ tieneSistema: false, estaBloqueado: false, tipo: '' });
+
+// ==========================================
+// PILLS
+// ==========================================
 const PillOrigen = ({ origen }) => origen === 'canje'
     ? <Pill bg={COLORS.ambarSuave} color={COLORS.ambar} icon="arrow-repeat">Canje</Pill>
     : <Pill bg={COLORS.azulSuave} color={COLORS.azul} icon="box-seam">Stock</Pill>;
@@ -47,6 +58,17 @@ const PillEstado = ({ estado }) => {
     };
     const c = config[estado] || { bg: COLORS.bgGeneral, color: COLORS.textoSecundario };
     return <Pill bg={c.bg} color={c.color}>{estado}</Pill>;
+};
+
+const PillBloqueo = ({ bloqueo }) => {
+    if (!bloqueo?.tieneSistema) {
+        return <Pill bg={COLORS.bgGeneral} color={COLORS.textoSecundario} border={COLORS.bordes} icon="dash-circle">Sin sistema</Pill>;
+    }
+    if (bloqueo.estaBloqueado) {
+        const label = tiposBloqueo.find(t => t.value === bloqueo.tipo)?.label || bloqueo.tipo || 'Bloqueado';
+        return <Pill bg={COLORS.rojoSuave} color={COLORS.rojo} icon="lock-fill">{label}</Pill>;
+    }
+    return <Pill bg={COLORS.verdeSuave} color={COLORS.verde} icon="unlock-fill">Desbloqueado</Pill>;
 };
 
 const PillConducta = ({ conducta }) => {
@@ -98,12 +120,15 @@ export const EquiposUnificados = () => {
     const [equipoEditar, setEquipoEditar] = useState(null);
     const [tipoEquipo, setTipoEquipo] = useState('stock');
 
+    // 👇 formData con esVendido
     const [formData, setFormData] = useState({
         nombre: '', modelo: '', capacidad: '', imei: '', color: '', bateria: '',
         serie: '', ios: '', accesorios: [], localidad: '', estado: 'sellado',
         precioCompra: 0, precioVenta: 0, valorTasado: 0,
         proveedor: { nombre: '', telefono: '', email: '', factura: '' },
-        ventaOrigen: '', disponible: true
+        ventaOrigen: '', disponible: true,
+        bloqueo: bloqueoInicial(),
+        esVendido: false
     });
     const [saving, setSaving] = useState(false);
     const [nuevoAccesorio, setNuevoAccesorio] = useState('');
@@ -121,6 +146,9 @@ export const EquiposUnificados = () => {
 
     useEffect(() => { cargarDatos(1); }, []);
 
+    // ==========================================
+    // CARGA
+    // ==========================================
     const cargarDatos = async (paginaSolicitada = 1) => {
         setIsLoading(true);
         setError('');
@@ -185,18 +213,33 @@ export const EquiposUnificados = () => {
         setTimeout(() => setAlert({ show: false, message: '', variant: 'danger' }), 5000);
     };
 
+    // ==========================================
+    // CREAR
+    // ==========================================
     const handleCrear = (tipo = 'stock') => {
         setEquipoEditar(null); setTipoEquipo(tipo);
         setFormData({
             nombre: '', modelo: '', capacidad: '', imei: '', color: '', bateria: '', serie: '', ios: '', accesorios: [],
             localidad: '', estado: tipo === 'stock' ? 'sellado' : 'bueno',
             precioCompra: 0, precioVenta: 0, valorTasado: 0,
-            proveedor: { nombre: '', telefono: '', email: '', factura: '' }, ventaOrigen: '', disponible: true
+            proveedor: { nombre: '', telefono: '', email: '', factura: '' }, ventaOrigen: '', disponible: true,
+            bloqueo: bloqueoInicial(),
+            esVendido: false
         });
         setNuevoAccesorio(''); setShowModal(true);
     };
 
+    // ==========================================
+    // EDITAR — 👇 calcula esVendido
+    // ==========================================
     const handleEditar = (equipo) => {
+        const esVendido =
+            Boolean(equipo.ventaAsociada) ||
+            Boolean(equipo.fechaVenta) ||
+            String(equipo.disponible) === 'false';
+
+        console.log('🔍 handleEditar - esVendido:', esVendido, '| disponible:', equipo.disponible, '| tipo:', typeof equipo.disponible);
+
         setEquipoEditar(equipo); setTipoEquipo(equipo.origen);
         setFormData({
             nombre: equipo.nombre || '', modelo: equipo.modelo || '', capacidad: equipo.capacidad || '',
@@ -205,7 +248,13 @@ export const EquiposUnificados = () => {
             localidad: equipo.localidad || '', estado: equipo.estado || (equipo.origen === 'stock' ? 'sellado' : 'bueno'),
             precioCompra: equipo.precioCompra || 0, precioVenta: equipo.precioVenta || 0, valorTasado: equipo.valorTasado || 0,
             proveedor: { nombre: equipo.proveedor?.nombre || '', telefono: equipo.proveedor?.telefono || '', email: equipo.proveedor?.email || '', factura: equipo.proveedor?.factura || '' },
-            ventaOrigen: equipo.ventaOrigen?._id || '', disponible: equipo.disponible !== undefined ? equipo.disponible : true
+            ventaOrigen: equipo.ventaOrigen?._id || '', disponible: equipo.disponible !== undefined ? equipo.disponible : true,
+            bloqueo: {
+                tieneSistema: equipo.bloqueo?.tieneSistema || false,
+                estaBloqueado: equipo.bloqueo?.estaBloqueado || false,
+                tipo: equipo.bloqueo?.tipo || ''
+            },
+            esVendido
         });
         setNuevoAccesorio(''); setShowModal(true);
     };
@@ -222,6 +271,30 @@ export const EquiposUnificados = () => {
         }
     };
 
+    // ==========================================
+    // BLOQUEO
+    // ==========================================
+    const handleToggleTieneSistema = (checked) => {
+        setFormData(prev => {
+            if (!checked) return { ...prev, bloqueo: { tieneSistema: false, estaBloqueado: false, tipo: '' } };
+            return { ...prev, bloqueo: { ...prev.bloqueo, tieneSistema: true } };
+        });
+    };
+
+    const handleToggleEstaBloqueado = (checked) => {
+        setFormData(prev => {
+            if (checked) return { ...prev, bloqueo: { ...prev.bloqueo, tieneSistema: true, estaBloqueado: true } };
+            return { ...prev, bloqueo: { ...prev.bloqueo, estaBloqueado: false } };
+        });
+    };
+
+    const handleTipoBloqueo = (value) => {
+        setFormData(prev => ({ ...prev, bloqueo: { ...prev.bloqueo, tipo: value } }));
+    };
+
+    // ==========================================
+    // ACCESORIOS
+    // ==========================================
     const handleAgregarAccesorio = () => {
         const acc = nuevoAccesorio.trim();
         if (!acc) return;
@@ -234,34 +307,92 @@ export const EquiposUnificados = () => {
     };
     const handleEliminarAccesorio = (index) => setFormData(prev => ({ ...prev, accesorios: prev.accesorios.filter((_, i) => i !== index) }));
 
+    // ==========================================
+    // 👇 GUARDAR — payload condicional
+    // ==========================================
     const handleGuardar = async (e) => {
         e.preventDefault();
-        if (!formData.nombre.trim()) return showAlert('El nombre es obligatorio', 'warning');
-        if (tipoEquipo === 'stock' && (!formData.precioVenta || formData.precioVenta <= 0)) return showAlert('El precio de venta es obligatorio', 'warning');
-        if (tipoEquipo === 'canje' && (!formData.valorTasado || formData.valorTasado <= 0)) return showAlert('El valor tasado es obligatorio', 'warning');
+
+        // Recalcular desde equipoEditar (más confiable que formData)
+        const esVendido =
+            Boolean(equipoEditar?.ventaAsociada) ||
+            Boolean(equipoEditar?.fechaVenta) ||
+            String(equipoEditar?.disponible) === 'false' ||
+            formData.esVendido === true;
+
+        console.log('🔍 handleGuardar - esVendido:', esVendido);
+
+        // Validaciones SOLO si no vendido
+        if (!esVendido) {
+            if (!formData.nombre.trim()) return showAlert('El nombre es obligatorio', 'warning');
+            if (tipoEquipo === 'stock' && (!formData.precioVenta || formData.precioVenta <= 0)) return showAlert('El precio de venta es obligatorio', 'warning');
+            if (tipoEquipo === 'canje' && (!formData.valorTasado || formData.valorTasado <= 0)) return showAlert('El valor tasado es obligatorio', 'warning');
+            if (formData.imei.trim() && !/^\d{15}$/.test(formData.imei.trim())) return showAlert('El IMEI debe tener 15 dígitos numéricos', 'warning');
+        }
+
+        // Validaciones de bloqueo (siempre)
+        if (formData.bloqueo.estaBloqueado && !formData.bloqueo.tieneSistema) return showAlert('No podés bloquear un equipo sin sistema de bloqueo', 'warning');
+        if (formData.bloqueo.tieneSistema && !formData.bloqueo.tipo) return showAlert('Seleccioná un tipo de bloqueo', 'warning');
 
         setSaving(true);
         try {
+            // BASE: estado y bloqueo
             const payload = {
-                nombre: formData.nombre.trim(), modelo: formData.modelo.trim(), capacidad: formData.capacidad.trim(),
-                imei: formData.imei.trim(), color: formData.color.trim(), bateria: formData.bateria.trim(),
-                serie: formData.serie.trim(), ios: formData.ios.trim(), accesorios: formData.accesorios || [],
-                localidad: formData.localidad, estado: formData.estado
+                estado: formData.estado,
+                bloqueo: {
+                    tieneSistema: formData.bloqueo.tieneSistema,
+                    estaBloqueado: formData.bloqueo.estaBloqueado,
+                    tipo: formData.bloqueo.tipo || null
+                }
             };
-            if (tipoEquipo === 'stock') {
-                payload.precioCompra = parseFloat(formData.precioCompra) || 0; payload.precioVenta = parseFloat(formData.precioVenta);
-                payload.proveedor = { nombre: formData.proveedor.nombre.trim(), telefono: formData.proveedor.telefono.trim(), email: formData.proveedor.email.trim(), factura: formData.proveedor.factura.trim() };
-            } else {
-                payload.valorTasado = parseFloat(formData.valorTasado);
-                if (formData.ventaOrigen) payload.ventaOrigen = formData.ventaOrigen;
-            }
-            if (equipoEditar) {
+
+            // Si NO está vendido, agregamos todo lo demás
+            if (!esVendido) {
+                Object.assign(payload, {
+                    nombre: formData.nombre.trim(),
+                    modelo: formData.modelo.trim(),
+                    capacidad: formData.capacidad.trim(),
+                    imei: formData.imei.trim(),
+                    color: formData.color.trim(),
+                    bateria: formData.bateria.trim(),
+                    serie: formData.serie.trim(),
+                    ios: formData.ios.trim(),
+                    accesorios: formData.accesorios || [],
+                    localidad: formData.localidad
+                });
+
+                if (tipoEquipo === 'stock') {
+                    const pc = parseFloat(formData.precioCompra);
+                    const pv = parseFloat(formData.precioVenta);
+                    payload.precioCompra = isNaN(pc) ? 0 : pc;
+                    payload.precioVenta = isNaN(pv) ? 0 : pv;
+                    payload.proveedor = {
+                        nombre: formData.proveedor.nombre.trim(),
+                        telefono: formData.proveedor.telefono.trim(),
+                        email: formData.proveedor.email.trim(),
+                        factura: formData.proveedor.factura.trim()
+                    };
+                } else {
+                    payload.valorTasado = parseFloat(formData.valorTasado) || 0;
+                    if (formData.ventaOrigen) payload.ventaOrigen = formData.ventaOrigen;
+                }
+
                 payload.disponible = formData.disponible;
-                await editarEquipo(equipoEditar._id, payload); setShowModal(false); showAlert('Equipo actualizado', 'success'); cargarDatos(1);
+            }
+
+            console.log('📤 PAYLOAD FINAL:', payload);
+
+            if (equipoEditar) {
+                await editarEquipo(equipoEditar._id, payload);
+                setShowModal(false);
+                showAlert('Equipo actualizado', 'success');
+                cargarDatos(1);
             } else {
                 if (tipoEquipo === 'stock') await crearEquipoStock(payload);
                 else await crearEquipoCanje(payload);
-                setShowModal(false); showAlert('Equipo agregado', 'success'); cargarDatos(1);
+                setShowModal(false);
+                showAlert('Equipo agregado', 'success');
+                cargarDatos(1);
             }
         } catch (err) {
             showAlert(err.message || 'Error al guardar', 'danger');
@@ -317,13 +448,13 @@ export const EquiposUnificados = () => {
                     </Alert>
                 )}
 
-                {/* KPIs (Arriba, como en la imagen) */}
+                {/* KPIs */}
                 <Row className="g-3 mb-4">
                     {[
-                        { label: 'Costo Total Stock', value: totales.totalCostoStock, sub: `${totales.totalStockCantidad || 0} equipos`, color: COLORS.azul, icon: 'bi-cash-stack' },
-                        { label: 'Venta Total Stock', value: totales.totalVentaStock, sub: 'Precio de venta', color: COLORS.verde, icon: 'bi-graph-up-arrow' },
-                        { label: 'Total Tasado Canje', value: totales.totalTasadoCanje, sub: `${totales.totalCanjeCantidad || 0} equipos`, color: COLORS.ambar, icon: 'bi-arrow-repeat' },
-                        { label: 'Venta General', value: totales.totalVentaGeneral, sub: 'Stock + Canje', color: COLORS.azulOscuro, icon: 'bi-wallet2' }
+                        { label: 'Costo Total Stock', value: totales.totalCostoStock, sub: `${totales.totalStockCantidad || 0} equipos`, color: COLORS.azul },
+                        { label: 'Venta Total Stock', value: totales.totalVentaStock, sub: 'Precio de venta', color: COLORS.verde },
+                        { label: 'Total Tasado Canje', value: totales.totalTasadoCanje, sub: `${totales.totalCanjeCantidad || 0} equipos`, color: COLORS.ambar },
+                        { label: 'Venta General', value: totales.totalVentaGeneral, sub: 'Stock + Canje', color: COLORS.azulOscuro }
                     ].map((k, i) => (
                         <Col xl={3} lg={6} md={6} key={i}>
                             <Card className="border-0 shadow-sm h-100" style={{ borderRadius: '12px', borderTop: `3px solid ${k.color}`, backgroundColor: COLORS.cardBg }}>
@@ -337,10 +468,9 @@ export const EquiposUnificados = () => {
                     ))}
                 </Row>
 
-                {/* Layout 2 Columnas */}
                 <Row className="g-4">
 
-                    {/* Columna Izquierda: Tabla (Trazabilidad) */}
+                    {/* Tabla */}
                     <Col xl={9} lg={8}>
                         <Card className="border-0 shadow-sm" style={{ borderRadius: '12px', backgroundColor: COLORS.cardBg }}>
                             <Card.Header className="bg-transparent border-0 pt-4 px-4 pb-0 d-flex justify-content-between align-items-center">
@@ -358,7 +488,7 @@ export const EquiposUnificados = () => {
                                         <Table hover className="align-middle mb-0" style={{ fontSize: '0.85rem' }}>
                                             <thead style={{ backgroundColor: COLORS.bgGeneral }}>
                                                 <tr>
-                                                    {['Origen', 'Equipo', 'IMEI / Serie', 'Estado', 'Valor', 'Referencias', 'Disp.', 'Ingreso', ''].map(h => (
+                                                    {['Origen', 'Equipo', 'IMEI / Serie', 'Estado', 'Bloqueo', 'Valor', 'Referencias', 'Disp.', 'Ingreso', ''].map(h => (
                                                         <th key={h} style={{ color: COLORS.textoSecundario, fontSize: '0.7rem', fontWeight: '600', padding: '12px', textTransform: 'uppercase' }}>{h}</th>
                                                     ))}
                                                 </tr>
@@ -376,6 +506,7 @@ export const EquiposUnificados = () => {
                                                             {eq.serie && <div><small>Serie:</small> {eq.serie}</div>}
                                                         </td>
                                                         <td>{PillEstado({ estado: eq.estado })}</td>
+                                                        <td><PillBloqueo bloqueo={eq.bloqueo} /></td>
                                                         <td style={{ color: COLORS.textoSecundario }}>
                                                             {eq.origen === 'stock' ? (
                                                                 <div><small>Venta:</small> <strong style={{ color: COLORS.verde }}>{formatoMoneda(eq.precioVenta)}</strong></div>
@@ -430,10 +561,8 @@ export const EquiposUnificados = () => {
                         </Card>
                     </Col>
 
-                    {/* Columna Derecha: Filtros y Acciones */}
+                    {/* Filtros y Acciones */}
                     <Col xl={3} lg={4}>
-
-                        {/* Buscador y Filtros */}
                         <Card className="border-0 shadow-sm mb-3" style={{ borderRadius: '12px', backgroundColor: COLORS.cardBg }}>
                             <Card.Body className="p-4">
                                 <h6 className="fw-bold mb-3" style={{ color: COLORS.textoPrincipal }}>Buscador y Filtros</h6>
@@ -478,17 +607,12 @@ export const EquiposUnificados = () => {
                                 </Form.Group>
 
                                 <div className="d-flex gap-2">
-                                    <Button onClick={handleBuscar} className="flex-grow-1 rounded-3" style={{ backgroundColor: COLORS.azulOscuro, borderColor: COLORS.azulOscuro, color: '#fff' }}>
-                                        Filtrar
-                                    </Button>
-                                    <Button onClick={handleLimpiar} variant="outline-secondary" className="rounded-3" style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}>
-                                        <i className="bi bi-eraser"></i>
-                                    </Button>
+                                    <Button onClick={handleBuscar} className="flex-grow-1 rounded-3" style={{ backgroundColor: COLORS.azulOscuro, borderColor: COLORS.azulOscuro, color: '#fff' }}>Filtrar</Button>
+                                    <Button onClick={handleLimpiar} variant="outline-secondary" className="rounded-3" style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}><i className="bi bi-eraser"></i></Button>
                                 </div>
                             </Card.Body>
                         </Card>
 
-                        {/* Acciones */}
                         <Card className="border-0 shadow-sm mb-3" style={{ borderRadius: '12px', backgroundColor: COLORS.cardBg }}>
                             <Card.Body className="p-4">
                                 <h6 className="fw-bold mb-3" style={{ color: COLORS.textoPrincipal }}>Acciones</h6>
@@ -503,12 +627,9 @@ export const EquiposUnificados = () => {
                             </Card.Body>
                         </Card>
 
-                        {/* Tarjeta Oscura (Resumen rápido) */}
                         <Card className="border-0 shadow-sm" style={{ borderRadius: '12px', backgroundColor: COLORS.azulOscuro }}>
                             <Card.Body className="p-4">
-                                <small className="text-uppercase fw-bold d-block mb-2" style={{ color: COLORS.azulSuave, letterSpacing: '1px', fontSize: '0.65rem' }}>
-                                    Resumen del inventario
-                                </small>
+                                <small className="text-uppercase fw-bold d-block mb-2" style={{ color: COLORS.azulSuave, letterSpacing: '1px', fontSize: '0.65rem' }}>Resumen del inventario</small>
                                 <div className="d-flex justify-content-between align-items-end mb-2">
                                     <h2 className="fw-bold mb-0 text-white">{totalEquipos}</h2>
                                     <small style={{ color: COLORS.azulSuave }}>equipos totales</small>
@@ -519,13 +640,12 @@ export const EquiposUnificados = () => {
                                 </div>
                             </Card.Body>
                         </Card>
-
                     </Col>
                 </Row>
 
-                {/* --- MODALES (SIN CAMBIOS DE LÓGICA, SOLO PILLS) --- */}
-                {/* Modal Crear/Editar (Continuación del código...) */}
-                {/* MODAL CREAR/EDITAR (Stock y Canje) */}
+                {/* ==========================================
+                    MODAL CREAR/EDITAR
+                    ========================================== */}
                 <Modal show={showModal} onHide={() => setShowModal(false)} size="lg" centered>
                     <Modal.Header closeButton className="border-0 pb-0 pt-4 px-4">
                         <Modal.Title className="fw-bold" style={{ color: COLORS.textoPrincipal }}>
@@ -538,9 +658,16 @@ export const EquiposUnificados = () => {
                     <Form onSubmit={handleGuardar}>
                         <Modal.Body className="px-4 pt-3 pb-0" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
 
-                            {/* ==========================================
-          SECCIÓN 1: DATOS DEL EQUIPO
-          ========================================== */}
+                            {/* 👇 AVISO EQUIPO VENDIDO */}
+                            {formData.esVendido && (
+                                <div className="rounded-3 p-3 mb-3 d-flex align-items-center gap-2"
+                                    style={{ backgroundColor: COLORS.ambarSuave, color: COLORS.ambar, fontSize: '0.85rem' }}>
+                                    <i className="bi bi-lock-fill"></i>
+                                    <span><strong>Equipo vendido.</strong> Solo podés editar <strong>estado</strong> y <strong>bloqueo</strong>.</span>
+                                </div>
+                            )}
+
+                            {/* DATOS DEL EQUIPO */}
                             <div className="rounded-3 p-3 mb-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                 <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
                                     <i className="bi bi-phone me-2"></i>Datos del Equipo
@@ -548,39 +675,39 @@ export const EquiposUnificados = () => {
                                 <Row className="g-3">
                                     <Col md={6}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Nombre <span className="text-danger">*</span></Form.Label>
-                                        <Form.Control name="nombre" value={formData.nombre} onChange={handleChange} className="rounded-3" placeholder="Ej: iPhone 13" disabled={saving} />
+                                        <Form.Control name="nombre" value={formData.nombre} onChange={handleChange} className="rounded-3" placeholder="Ej: iPhone 13" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={6}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Modelo</Form.Label>
-                                        <Form.Control name="modelo" value={formData.modelo} onChange={handleChange} className="rounded-3" placeholder="Ej: 13 pro max" disabled={saving} />
+                                        <Form.Control name="modelo" value={formData.modelo} onChange={handleChange} className="rounded-3" placeholder="Ej: 13 pro max" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Capacidad</Form.Label>
-                                        <Form.Control name="capacidad" value={formData.capacidad} onChange={handleChange} className="rounded-3" placeholder="Ej: 128GB" disabled={saving} />
+                                        <Form.Control name="capacidad" value={formData.capacidad} onChange={handleChange} className="rounded-3" placeholder="Ej: 128GB" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>IMEI</Form.Label>
-                                        <Form.Control name="imei" value={formData.imei} onChange={handleChange} className="rounded-3" placeholder="15 dígitos" disabled={saving} maxLength={15} />
+                                        <Form.Control name="imei" value={formData.imei} onChange={handleChange} className="rounded-3" placeholder="15 dígitos" disabled={saving || formData.esVendido} maxLength={15} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Color</Form.Label>
-                                        <Form.Control name="color" value={formData.color} onChange={handleChange} className="rounded-3" placeholder="Ej: Negro" disabled={saving} />
+                                        <Form.Control name="color" value={formData.color} onChange={handleChange} className="rounded-3" placeholder="Ej: Negro" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Batería</Form.Label>
-                                        <Form.Control name="bateria" value={formData.bateria} onChange={handleChange} className="rounded-3" placeholder="Ej: 85%" disabled={saving} />
+                                        <Form.Control name="bateria" value={formData.bateria} onChange={handleChange} className="rounded-3" placeholder="Ej: 85%" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}><i className="bi bi-upc me-1"></i>Serie</Form.Label>
-                                        <Form.Control name="serie" value={formData.serie} onChange={handleChange} className="rounded-3" placeholder="Ej: F2LXXXXX" disabled={saving} />
+                                        <Form.Control name="serie" value={formData.serie} onChange={handleChange} className="rounded-3" placeholder="Ej: F2LXXXXX" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}><i className="bi bi-apple me-1"></i>iOS</Form.Label>
-                                        <Form.Control name="ios" value={formData.ios} onChange={handleChange} className="rounded-3" placeholder="Ej: 17.5" disabled={saving} />
+                                        <Form.Control name="ios" value={formData.ios} onChange={handleChange} className="rounded-3" placeholder="Ej: 17.5" disabled={saving || formData.esVendido} />
                                     </Col>
                                     <Col md={6}>
                                         <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}><i className="bi bi-geo-alt me-1"></i>Localidad</Form.Label>
-                                        <Form.Select name="localidad" value={formData.localidad} onChange={handleChange} className="rounded-3" disabled={saving}>
+                                        <Form.Select name="localidad" value={formData.localidad} onChange={handleChange} className="rounded-3" disabled={saving || formData.esVendido}>
                                             <option value="">Seleccionar</option>
                                             {localidades.map(loc => <option key={loc} value={loc}>{loc.charAt(0).toUpperCase() + loc.slice(1)}</option>)}
                                         </Form.Select>
@@ -588,42 +715,43 @@ export const EquiposUnificados = () => {
                                 </Row>
                             </div>
 
-                            {/* ==========================================
-          SECCIÓN 2: ACCESORIOS
-          ========================================== */}
+                            {/* ACCESORIOS */}
                             <div className="rounded-3 p-3 mb-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                 <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
                                     <i className="bi bi-bag me-2"></i>Accesorios
                                     <Pill bg={COLORS.azul} color="#fff" style={{ marginLeft: '8px', fontSize: '0.65rem' }}>{formData.accesorios.length}</Pill>
                                 </h6>
 
-                                <Row className="g-2 mb-3">
-                                    <Col md={8}>
-                                        <InputGroup>
-                                            <Form.Control type="text" value={nuevoAccesorio} onChange={(e) => setNuevoAccesorio(e.target.value)}
-                                                onKeyPress={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAgregarAccesorio(); } }}
-                                                placeholder="Ej: Cargador original..." disabled={saving} />
-                                            <Button variant="outline-primary" onClick={handleAgregarAccesorio} disabled={saving || !nuevoAccesorio.trim()}
-                                                style={{ borderColor: COLORS.azul, color: COLORS.azul }}>
-                                                <i className="bi bi-plus-lg"></i>
-                                            </Button>
-                                        </InputGroup>
-                                    </Col>
-                                </Row>
-
-                                <div className="mb-3">
-                                    <small style={{ color: COLORS.textoSecundario, fontSize: '0.75rem' }} className="d-block mb-2">
-                                        <i className="bi bi-lightning me-1"></i>Sugerencias rápidas:
-                                    </small>
-                                    <div className="d-flex flex-wrap gap-1">
-                                        {accesoriosSugeridos.filter(acc => !formData.accesorios.includes(acc)).map(acc => (
-                                            <span key={acc} onClick={() => !saving && handleAgregarAccesorioSugerido(acc)}
-                                                style={{ cursor: 'pointer', backgroundColor: COLORS.cardBg, color: COLORS.textoSecundario, border: `1px solid ${COLORS.bordes}`, fontSize: '0.7rem', padding: '0.3em 0.7em', borderRadius: '12px', display: 'inline-flex', alignItems: 'center', transition: 'all 0.2s' }}>
-                                                <i className="bi bi-plus-circle me-1"></i>{acc}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
+                                {!formData.esVendido && (
+                                    <>
+                                        <Row className="g-2 mb-3">
+                                            <Col md={8}>
+                                                <InputGroup>
+                                                    <Form.Control type="text" value={nuevoAccesorio} onChange={(e) => setNuevoAccesorio(e.target.value)}
+                                                        onKeyPress={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAgregarAccesorio(); } }}
+                                                        placeholder="Ej: Cargador original..." disabled={saving} />
+                                                    <Button variant="outline-primary" onClick={handleAgregarAccesorio} disabled={saving || !nuevoAccesorio.trim()}
+                                                        style={{ borderColor: COLORS.azul, color: COLORS.azul }}>
+                                                        <i className="bi bi-plus-lg"></i>
+                                                    </Button>
+                                                </InputGroup>
+                                            </Col>
+                                        </Row>
+                                        <div className="mb-3">
+                                            <small style={{ color: COLORS.textoSecundario, fontSize: '0.75rem' }} className="d-block mb-2">
+                                                <i className="bi bi-lightning me-1"></i>Sugerencias rápidas:
+                                            </small>
+                                            <div className="d-flex flex-wrap gap-1">
+                                                {accesoriosSugeridos.filter(acc => !formData.accesorios.includes(acc)).map(acc => (
+                                                    <span key={acc} onClick={() => !saving && handleAgregarAccesorioSugerido(acc)}
+                                                        style={{ cursor: 'pointer', backgroundColor: COLORS.cardBg, color: COLORS.textoSecundario, border: `1px solid ${COLORS.bordes}`, fontSize: '0.7rem', padding: '0.3em 0.7em', borderRadius: '12px', display: 'inline-flex', alignItems: 'center', transition: 'all 0.2s' }}>
+                                                        <i className="bi bi-plus-circle me-1"></i>{acc}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
 
                                 {formData.accesorios.length > 0 && (
                                     <div className="mt-2">
@@ -632,18 +760,84 @@ export const EquiposUnificados = () => {
                                                 <span style={{ fontSize: '0.85rem', color: COLORS.textoPrincipal }}>
                                                     <i className="bi bi-check-circle me-2" style={{ color: COLORS.verde }}></i>{acc}
                                                 </span>
-                                                <Button variant="link" className="p-0" style={{ color: COLORS.rojo }} onClick={() => handleEliminarAccesorio(idx)} disabled={saving}>
-                                                    <i className="bi bi-trash3"></i>
-                                                </Button>
+                                                {!formData.esVendido && (
+                                                    <Button variant="link" className="p-0" style={{ color: COLORS.rojo }} onClick={() => handleEliminarAccesorio(idx)} disabled={saving}>
+                                                        <i className="bi bi-trash3"></i>
+                                                    </Button>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
                                 )}
                             </div>
 
-                            {/* ==========================================
-          SECCIÓN 3: ESTADO Y PRECIOS
-          ========================================== */}
+                            {/* SISTEMA DE BLOQUEO (siempre editable) */}
+                            <div className="rounded-3 p-3 mb-3" style={{
+                                backgroundColor: formData.bloqueo.estaBloqueado ? COLORS.rojoSuave : COLORS.bgGeneral,
+                                border: `1px solid ${formData.bloqueo.estaBloqueado ? COLORS.rojo : COLORS.bordes}`,
+                                transition: 'all 0.3s'
+                            }}>
+                                <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: formData.bloqueo.estaBloqueado ? COLORS.rojo : COLORS.textoSecundario }}>
+                                    <i className="bi bi-shield-lock me-2"></i>Sistema de Bloqueo
+                                    {formData.bloqueo.estaBloqueado && (
+                                        <Pill bg={COLORS.rojo} color="#fff" icon="lock-fill" style={{ marginLeft: '8px', fontSize: '0.65rem' }}>BLOQUEADO</Pill>
+                                    )}
+                                </h6>
+                                <Row className="g-3">
+                                    <Col md={6}>
+                                        <Form.Check type="switch" id="toggle-tiene-sistema"
+                                            label={<span className="small fw-semibold" style={{ color: COLORS.textoPrincipal }}>¿Tiene sistema de bloqueo?</span>}
+                                            checked={formData.bloqueo.tieneSistema}
+                                            onChange={(e) => handleToggleTieneSistema(e.target.checked)}
+                                            disabled={saving} />
+                                        <small style={{ color: COLORS.textoSecundario, fontSize: '0.72rem' }} className="d-block mt-1">
+                                            iCloud, MDM, Google, Samsung, etc.
+                                        </small>
+                                    </Col>
+                                    <Col md={6}>
+                                        <Form.Check type="switch" id="toggle-esta-bloqueado"
+                                            label={<span className="small fw-semibold" style={{ color: COLORS.textoPrincipal }}>¿Está bloqueado ahora?</span>}
+                                            checked={formData.bloqueo.estaBloqueado}
+                                            onChange={(e) => handleToggleEstaBloqueado(e.target.checked)}
+                                            disabled={saving} />
+                                        <small style={{ color: COLORS.textoSecundario, fontSize: '0.72rem' }} className="d-block mt-1">
+                                            Activa "tiene sistema" automáticamente
+                                        </small>
+                                    </Col>
+                                    {formData.bloqueo.tieneSistema && (
+                                        <Col md={12}>
+                                            <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Tipo de bloqueo</Form.Label>
+                                            <div className="d-flex flex-wrap gap-2">
+                                                {tiposBloqueo.map(t => {
+                                                    const active = formData.bloqueo.tipo === t.value;
+                                                    return (
+                                                        <Button key={t.value} type="button" size="sm" onClick={() => handleTipoBloqueo(t.value)}
+                                                            disabled={saving} className="rounded-3"
+                                                            style={{
+                                                                fontSize: '0.75rem',
+                                                                backgroundColor: active ? COLORS.rojo : COLORS.cardBg,
+                                                                borderColor: active ? COLORS.rojo : COLORS.bordes,
+                                                                color: active ? '#fff' : COLORS.textoSecundario,
+                                                                fontWeight: 600
+                                                            }}>
+                                                            <i className={`bi bi-${t.icon} me-1`}></i>{t.label}
+                                                        </Button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </Col>
+                                    )}
+                                </Row>
+                                {formData.bloqueo.estaBloqueado && (
+                                    <div className="mt-3 p-2 rounded-3 d-flex align-items-center gap-2"
+                                        style={{ backgroundColor: COLORS.cardBg, border: `1px solid ${COLORS.rojo}`, fontSize: '0.78rem', color: COLORS.rojo }}>
+                                        <i className="bi bi-exclamation-triangle-fill"></i>
+                                        <span>Este equipo quedará <strong>bloqueado</strong> al guardar.</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* ESTADO Y PRECIOS */}
                             <div className="rounded-3 p-3 mb-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                 <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.ambar }}>
                                     <i className="bi bi-tag me-2"></i>Estado y {tipoEquipo === 'canje' ? 'Valor Tasado' : 'Precios'}
@@ -662,14 +856,14 @@ export const EquiposUnificados = () => {
                                                 <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Precio Compra</Form.Label>
                                                 <InputGroup>
                                                     <InputGroup.Text style={{ backgroundColor: COLORS.cardBg, borderColor: COLORS.bordes }}>$</InputGroup.Text>
-                                                    <Form.Control type="number" name="precioCompra" value={formData.precioCompra} onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                    <Form.Control type="number" name="precioCompra" value={formData.precioCompra} onChange={handleChange} className="rounded-end-3" disabled={saving || formData.esVendido} min={0} step={100} />
                                                 </InputGroup>
                                             </Col>
                                             <Col md={4}>
                                                 <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Precio Venta <span className="text-danger">*</span></Form.Label>
                                                 <InputGroup>
                                                     <InputGroup.Text style={{ backgroundColor: COLORS.cardBg, borderColor: COLORS.bordes }}>$</InputGroup.Text>
-                                                    <Form.Control type="number" name="precioVenta" value={formData.precioVenta} onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                    <Form.Control type="number" name="precioVenta" value={formData.precioVenta} onChange={handleChange} className="rounded-end-3" disabled={saving || formData.esVendido} min={0} step={100} />
                                                 </InputGroup>
                                             </Col>
                                         </>
@@ -678,12 +872,12 @@ export const EquiposUnificados = () => {
                                             <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Valor Tasado <span className="text-danger">*</span></Form.Label>
                                             <InputGroup>
                                                 <InputGroup.Text style={{ backgroundColor: COLORS.cardBg, borderColor: COLORS.bordes }}>$</InputGroup.Text>
-                                                <Form.Control type="number" name="valorTasado" value={formData.valorTasado} onChange={handleChange} className="rounded-end-3" disabled={saving} min={0} step={100} />
+                                                <Form.Control type="number" name="valorTasado" value={formData.valorTasado} onChange={handleChange} className="rounded-end-3" disabled={saving || formData.esVendido} min={0} step={100} />
                                             </InputGroup>
                                         </Col>
                                     )}
 
-                                    {equipoEditar && (
+                                    {equipoEditar && !formData.esVendido && (
                                         <Col md={4}>
                                             <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Disponibilidad</Form.Label>
                                             <Form.Select name="disponible" value={formData.disponible}
@@ -697,9 +891,7 @@ export const EquiposUnificados = () => {
                                 </Row>
                             </div>
 
-                            {/* ==========================================
-          SECCIÓN 4: PROVEEDOR (Solo Stock)
-          ========================================== */}
+                            {/* PROVEEDOR */}
                             {tipoEquipo === 'stock' && (
                                 <div className="rounded-3 p-3 mb-2" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                     <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.textoSecundario }}>
@@ -709,13 +901,12 @@ export const EquiposUnificados = () => {
                                     <Row className="g-3">
                                         <Col md={6}>
                                             <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Nombre</Form.Label>
-                                            <Form.Control name="proveedor.nombre" value={formData.proveedor.nombre} onChange={handleChange} className="rounded-3" placeholder="Nombre del proveedor" disabled={saving} />
+                                            <Form.Control name="proveedor.nombre" value={formData.proveedor.nombre} onChange={handleChange} className="rounded-3" placeholder="Nombre del proveedor" disabled={saving || formData.esVendido} />
                                         </Col>
                                         <Col md={6}>
                                             <Form.Label className="small fw-semibold" style={{ color: COLORS.textoSecundario }}>Teléfono</Form.Label>
-                                            <Form.Control name="proveedor.telefono" value={formData.proveedor.telefono} onChange={handleChange} className="rounded-3" placeholder="Teléfono del proveedor" disabled={saving} />
+                                            <Form.Control name="proveedor.telefono" value={formData.proveedor.telefono} onChange={handleChange} className="rounded-3" placeholder="Teléfono del proveedor" disabled={saving || formData.esVendido} />
                                         </Col>
-
                                     </Row>
                                 </div>
                             )}
@@ -723,9 +914,7 @@ export const EquiposUnificados = () => {
                         </Modal.Body>
 
                         <Modal.Footer className="border-0 px-4 pb-4 pt-2">
-                            <Button variant="outline-secondary" onClick={() => setShowModal(false)} className="rounded-3" disabled={saving} style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}>
-                                Cancelar
-                            </Button>
+                            <Button variant="outline-secondary" onClick={() => setShowModal(false)} className="rounded-3" disabled={saving} style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}>Cancelar</Button>
                             <Button type="submit" className="rounded-3 px-4"
                                 style={{ backgroundColor: tipoEquipo === 'canje' ? COLORS.ambar : COLORS.azul, borderColor: tipoEquipo === 'canje' ? COLORS.ambar : COLORS.azul, color: '#fff', fontWeight: '600' }} disabled={saving}>
                                 {saving ? <><Spinner size="sm" className="me-2" />Guardando...</> : <><i className="bi bi-check-circle me-2"></i>Guardar Equipo</>}
@@ -734,9 +923,7 @@ export const EquiposUnificados = () => {
                     </Form>
                 </Modal>
 
-                {/* ... (Los modales de eliminar, detalle y notas van igual, reutilizando Pills) ... */}
-
-                {/* MODAL DETALLE VENTA (Rediseñado) */}
+                {/* MODAL DETALLE VENTA */}
                 <Modal show={showDetalleModal} onHide={() => setShowDetalleModal(false)} size="lg" centered>
                     <Modal.Header closeButton className="border-0 pb-0">
                         <Modal.Title className="fw-bold" style={{ color: COLORS.textoPrincipal }}>
@@ -755,16 +942,13 @@ export const EquiposUnificados = () => {
                                 </div>
                                 <div>
                                     <Pill bg={equipoContexto.origen === 'canje' ? COLORS.ambarSuave : COLORS.azulSuave}
-                                        color={equipoContexto.origen === 'canje' ? COLORS.ambar : COLORS.azul}>
-                                        {equipoContexto.origen}
-                                    </Pill>
+                                        color={equipoContexto.origen === 'canje' ? COLORS.ambar : COLORS.azul}>{equipoContexto.origen}</Pill>
                                 </div>
                             </div>
                         )}
 
                         {detalleData ? (
                             <Row className="g-3">
-                                {/* Bloque Cliente */}
                                 <Col md={12}>
                                     <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                         <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
@@ -800,69 +984,36 @@ export const EquiposUnificados = () => {
                                     </div>
                                 </Col>
 
-                                {/* Bloque Producto */}
                                 <Col md={12}>
                                     <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                         <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
                                             <i className="bi bi-phone me-2"></i>Producto Entregado
                                         </h6>
                                         <Row className="g-3">
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Nombre</small>
-                                                <span className="fw-semibold" style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.nombre || 'N/A'}</span>
-                                            </Col>
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Modelo</small>
-                                                <span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.modelo || 'N/A'}</span>
-                                            </Col>
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">IMEI</small>
-                                                <span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.imei || 'N/A'}</span>
-                                            </Col>
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Estado</small>
-                                                <Pill bg={COLORS.bgGeneral} color={COLORS.textoPrincipal} border={COLORS.bordes}>{detalleData.producto?.estado || 'N/A'}</Pill>
-                                            </Col>
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Valor</small>
-                                                <span className="fw-bold" style={{ color: COLORS.verde }}>{formatoMoneda(detalleData.producto?.valor)}</span>
-                                            </Col>
-                                            <Col md={4}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Batería</small>
-                                                <span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.bateria || 'N/A'}</span>
-                                            </Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">Nombre</small><span className="fw-semibold" style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.nombre || 'N/A'}</span></Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">Modelo</small><span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.modelo || 'N/A'}</span></Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">IMEI</small><span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.imei || 'N/A'}</span></Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">Estado</small><Pill bg={COLORS.bgGeneral} color={COLORS.textoPrincipal} border={COLORS.bordes}>{detalleData.producto?.estado || 'N/A'}</Pill></Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">Valor</small><span className="fw-bold" style={{ color: COLORS.verde }}>{formatoMoneda(detalleData.producto?.valor)}</span></Col>
+                                            <Col md={4}><small style={{ color: COLORS.textoSecundario }} className="d-block">Batería</small><span style={{ color: COLORS.textoPrincipal }}>{detalleData.producto?.bateria || 'N/A'}</span></Col>
                                         </Row>
                                     </div>
                                 </Col>
 
-                                {/* Bloque Montos y Resumen de Cuotas */}
                                 <Col md={12}>
                                     <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                                         <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
                                             <i className="bi bi-wallet2 me-2"></i>Resumen Financiero
                                         </h6>
                                         <Row className="g-3 align-items-center">
-                                            <Col md={3}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Monto Total</small>
-                                                <span className="fw-bold" style={{ color: COLORS.verde }}>{formatoMoneda(detalleData.montoTotal)}</span>
-                                            </Col>
-                                            <Col md={3}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Pagado</small>
-                                                <span style={{ color: COLORS.textoPrincipal }}>{formatoMoneda(detalleData.montoPagado)}</span>
-                                            </Col>
-                                            <Col md={3}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Saldo Pendiente</small>
-                                                <span style={{ color: COLORS.rojo }}>{formatoMoneda((detalleData.montoTotal || 0) - (detalleData.montoPagado || 0))}</span>
-                                            </Col>
-                                            <Col md={3}>
-                                                <small style={{ color: COLORS.textoSecundario }} className="d-block">Pagos Registrados</small>
-                                                <span className="fw-semibold" style={{ color: COLORS.textoPrincipal }}>{detalleData.pagos?.length || 0} pagos</span>
-                                            </Col>
+                                            <Col md={3}><small style={{ color: COLORS.textoSecundario }} className="d-block">Monto Total</small><span className="fw-bold" style={{ color: COLORS.verde }}>{formatoMoneda(detalleData.montoTotal)}</span></Col>
+                                            <Col md={3}><small style={{ color: COLORS.textoSecundario }} className="d-block">Pagado</small><span style={{ color: COLORS.textoPrincipal }}>{formatoMoneda(detalleData.montoPagado)}</span></Col>
+                                            <Col md={3}><small style={{ color: COLORS.textoSecundario }} className="d-block">Saldo Pendiente</small><span style={{ color: COLORS.rojo }}>{formatoMoneda((detalleData.montoTotal || 0) - (detalleData.montoPagado || 0))}</span></Col>
+                                            <Col md={3}><small style={{ color: COLORS.textoSecundario }} className="d-block">Pagos Registrados</small><span className="fw-semibold" style={{ color: COLORS.textoPrincipal }}>{detalleData.pagos?.length || 0} pagos</span></Col>
                                         </Row>
                                     </div>
                                 </Col>
 
-                                {/* Bloque Lista de Pagos */}
                                 {detalleData.pagos && detalleData.pagos.length > 0 && (
                                     <Col md={12}>
                                         <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
@@ -884,7 +1035,6 @@ export const EquiposUnificados = () => {
                                     </Col>
                                 )}
 
-                                {/* Bloque Tabla de Cuotas */}
                                 {detalleData.cuotas && detalleData.cuotas.length > 0 && (
                                     <Col md={12}>
                                         <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
@@ -910,17 +1060,12 @@ export const EquiposUnificados = () => {
                                                                 'no pagada': { bg: COLORS.rojoSuave, color: COLORS.rojo },
                                                                 'pendiente': { bg: COLORS.bgGeneral, color: COLORS.textoSecundario }
                                                             }[c.estado_cuota] || { bg: COLORS.bgGeneral, color: COLORS.textoSecundario };
-
                                                             return (
                                                                 <tr key={idx}>
                                                                     <td className="fw-semibold">{c.numeroCuota || idx + 1}</td>
                                                                     <td>{formatoMoneda(c.montoCuota)}</td>
                                                                     <td>{formatoMoneda(c.montoPagado)}</td>
-                                                                    <td>
-                                                                        <Pill bg={estadoConfig.bg} color={estadoConfig.color}>
-                                                                            {c.estado_cuota || 'pendiente'}
-                                                                        </Pill>
-                                                                    </td>
+                                                                    <td><Pill bg={estadoConfig.bg} color={estadoConfig.color}>{c.estado_cuota || 'pendiente'}</Pill></td>
                                                                     <td>{formatoFecha(c.fechaCobro || c.fechaCobrada)}</td>
                                                                 </tr>
                                                             );
@@ -941,9 +1086,7 @@ export const EquiposUnificados = () => {
                     </Modal.Body>
 
                     <Modal.Footer className="border-0 pt-0">
-                        <Button variant="outline-secondary" onClick={() => setShowDetalleModal(false)} className="rounded-3" style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}>
-                            Cerrar
-                        </Button>
+                        <Button variant="outline-secondary" onClick={() => setShowDetalleModal(false)} className="rounded-3" style={{ borderColor: COLORS.bordes, color: COLORS.textoSecundario }}>Cerrar</Button>
                     </Modal.Footer>
                 </Modal>
 

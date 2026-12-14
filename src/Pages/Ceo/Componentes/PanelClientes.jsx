@@ -486,6 +486,33 @@ export const PanelClientes = ({ usuario }) => {
                 </Row>
               </div>
 
+              <div className="rounded-3 p-3 mb-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
+                <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
+                  <i className="bi bi-info-circle me-2"></i>Información Personal
+                </h6>
+                <Row className="g-3">
+                  <Col md={4}>
+                    <small style={{ color: COLORS.textoSecundario }} className="d-block">DNI</small>
+                    <strong style={{ color: COLORS.textoPrincipal }}>{clienteDetalle.dni || 'N/A'}</strong>
+                  </Col>
+                  <Col md={4}>
+                    <small style={{ color: COLORS.textoSecundario }} className="d-block">CUIL</small>
+                    <span style={{ color: COLORS.textoPrincipal }}>{clienteDetalle.cuil || 'N/A'}</span>
+                  </Col>
+                  <Col md={4}>
+                    <small style={{ color: COLORS.textoSecundario }} className="d-block">Dirección</small>
+                    <span style={{ color: COLORS.textoPrincipal }}>{clienteDetalle.direccion || 'N/A'}</span>
+                  </Col>
+                  {/* 👇 NUEVO */}
+                  <Col md={12}>
+                    <small style={{ color: COLORS.textoSecundario }} className="d-block">Referencia de Dirección</small>
+                    <span style={{ color: COLORS.textoPrincipal }}>
+                      {clienteDetalle.referencia_dir || <em style={{ color: COLORS.textoSecundario }}>Sin referencia</em>}
+                    </span>
+                  </Col>
+                </Row>
+              </div>
+
               <div className="rounded-3 p-3" style={{ backgroundColor: COLORS.bgGeneral, border: `1px solid ${COLORS.bordes}` }}>
                 <h6 className="fw-bold mb-3" style={{ fontSize: '0.85rem', color: COLORS.azul }}>
                   <i className="bi bi-telephone me-2"></i>Contacto

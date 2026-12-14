@@ -1,4 +1,3 @@
-
 // Cobranza-v2/CobranzaV2.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { Container, Card, Alert, Button, Row, Col } from 'react-bootstrap';
@@ -15,7 +14,6 @@ import { BuscadorCobranzaV2 } from './Componentesdos/BuscadorCobranzaV2';
 import { ProgresoMes } from './Componentesdos/ProgresoMes';
 import { PanelPagosDestiempo } from './Componentesdos/PanelArrastre';
 import { ModalPagosDestiempo } from './Componentesdos/ModalCobrosRecibidos';
-//import { FichaCobranza } from './Componentes/FichaCobranza'; // Lo crearemos después
 
 // Helpers
 import { obtenerPanelCobranza } from './Helperss/obtenerPanelCobranza';
@@ -32,7 +30,6 @@ export const CobranzaV2 = () => {
   
   const [tabActivo, setTabActivo] = useState('en_mora');
   
-  // 👇 Agregamos tipoVenta al estado inicial de filtros
   const [filtros, setFiltros] = useState({ nombre: '', localidad: '', tipoVenta: '' });
   
   const [data, setData] = useState({
@@ -48,6 +45,9 @@ export const CobranzaV2 = () => {
   const [ventaSeleccionada, setVentaSeleccionada] = useState(null);
   const [showPagosDestiempo, setShowPagosDestiempo] = useState(false);
 
+  // 👇 NUEVO: contador de refresh
+  const [refreshKey, setRefreshKey] = useState(0);
+
   // Carga de datos
   useEffect(() => {
     const cargarDatos = async () => {
@@ -58,7 +58,7 @@ export const CobranzaV2 = () => {
           mes: mesActual,
           nombre: filtros.nombre,
           localidad: filtros.localidad,
-          tipoVenta: filtros.tipoVenta, // 👈 Pasamos el filtro al helper
+          tipoVenta: filtros.tipoVenta,
           limite: 100
         });
         
@@ -76,7 +76,13 @@ export const CobranzaV2 = () => {
       }
     };
     cargarDatos();
-  }, [mesActual, filtros]);
+  }, [mesActual, filtros, refreshKey]); // 👈 refreshKey como dependencia
+
+  // 👇 NUEVO: handler para volver desde la ficha
+  const handleVolverDeFicha = () => {
+    setVentaSeleccionada(null);
+    setRefreshKey(prev => prev + 1); // 👈 fuerza recarga
+  };
 
   // Filtrado de ventas por Tab (en el frontend)
   const ventasFiltradas = useMemo(() => {
@@ -99,22 +105,21 @@ export const CobranzaV2 = () => {
     setVentaSeleccionada(venta);
   };
 
-  // Render Ficha (Placeholder hasta que la construyamos)
+  // 👇 CAMBIO: usar handleVolverDeFicha
   if (ventaSeleccionada) {
     return (
-   <FichaCobranza
-      ventaId={ventaSeleccionada._id}
-      mesActual={mesActual} // 👈 Le pasamos el mes que está viendo el usuario (ej: '2024-12')
-      usuario={usuario}
-      onVolver={() => setVentaSeleccionada(null)}
-    />
-  );
+      <FichaCobranza
+        ventaId={ventaSeleccionada._id}
+        mesActual={mesActual}
+        usuario={usuario}
+        onVolver={handleVolverDeFicha}
+      />
+    );
   }
 
   // Render Panel General
   return (
     <div style={{ minHeight: '100vh', backgroundColor: COLORS.bgGeneral }}>
-      
       
       <Container fluid className="py-4" style={{ maxWidth: '1400px' }}>
         
@@ -133,7 +138,7 @@ export const CobranzaV2 = () => {
           {/* Columna Izquierda: Tabla Principal */}
           <Col xl={9} lg={8}>
             
-            {/* 👇 TÍTULO ACLARATORIO DE LA TABLA */}
+            {/* TÍTULO ACLARATORIO DE LA TABLA */}
             <div className="mb-3">
               <h5 className="fw-bold mb-0" style={{ color: COLORS.textoPrincipal }}>
                 Cobranza: Sistemas 1, 2 y Canje + Cuotas
